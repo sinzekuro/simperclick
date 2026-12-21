@@ -74,16 +74,12 @@ export default function BottomNav({
 
   return (
     <div
-      className="pointer-events-none fixed inset-x-0 z-30 flex justify-center"
-      style={{
-        bottom: mainButtonVisible
-          ? "58px"
-          : "calc(env(safe-area-inset-bottom, 0px) + 12px)",
-      }}
+      className="pointer-events-none fixed inset-x-0 bottom-5 z-30 flex justify-center"
+      style={mainButtonVisible ? { bottom: "76px" } : undefined}
     >
       <nav
         aria-label={t(lang, "appName")}
-        className="pointer-events-auto flex items-center gap-1 rounded-full border border-white/5 bg-[#161618]/80 px-2 py-1.5 shadow-2xl backdrop-blur-xl"
+        className="pointer-events-auto flex items-center gap-1 rounded-full border border-white/5 bg-[#1C1C1E]/95 px-2 py-1.5 shadow-2xl backdrop-blur-md"
       >
         {items.map((item) => {
           const active = item.key === value;

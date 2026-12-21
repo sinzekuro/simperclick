@@ -26,16 +26,27 @@ export default function PromoBanner({ lang }: { lang: Lang }) {
   const text = TITLES[lang];
 
   return (
-    <div className="relative flex h-36 items-center gap-4 overflow-hidden rounded-2xl border border-white/5 bg-gradient-to-r from-[#09090B] via-[#0B191E] to-[#06B6D4]/20 px-4">
-      <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl border border-white/10 bg-[#161618]">
-        <SimIcon />
-      </div>
+    <div className="relative h-36 overflow-hidden rounded-2xl border border-cyan-500/20 bg-gradient-to-r from-[#09090B] via-[#0B191E] to-[#06B6D4]/20">
+      <img
+        src="/promo-sim.png"
+        alt=""
+        onError={(event) => {
+          event.currentTarget.style.display = "none";
+        }}
+        className="absolute inset-0 h-full w-full object-cover"
+      />
+      <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#09090B]/85 via-[#09090B]/55 to-transparent" />
 
-      <div className="min-w-0">
-        <p className="text-lg font-bold leading-snug text-white">{text.top}</p>
-        <p className="text-lg font-bold italic leading-snug text-[#22D3EE]">
-          {text.bottom}
-        </p>
+      <div className="relative flex h-full items-center gap-4 px-4">
+        <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl border border-cyan-400/20 bg-[#161618]/80">
+          <SimIcon />
+        </div>
+        <div className="min-w-0">
+          <p className="text-lg font-bold leading-snug text-white">{text.top}</p>
+          <p className="text-lg font-bold italic leading-snug text-[#22D3EE]">
+            {text.bottom}
+          </p>
+        </div>
       </div>
     </div>
   );

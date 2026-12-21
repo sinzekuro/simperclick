@@ -61,11 +61,11 @@ export default function ProfileScreen({
 
   return (
     <div className="space-y-4">
-      {/* Карточка профиля: картинка profile_card.png поверх тёмно-бирюзового градиента */}
-      <div className="relative overflow-hidden rounded-2xl border border-white/5 bg-[#161618] p-6 text-center">
+      {/* Карточка профиля: /profile-bg.png поверх тёмно-бирюзового градиента */}
+      <div className="relative overflow-hidden rounded-2xl border border-cyan-500/20 bg-[#161618] p-6 text-center">
         <div className="absolute inset-0 bg-gradient-to-br from-[#0B191E] via-[#161618] to-[#09090B]" />
         <img
-          src="/profile_card.png"
+          src="/profile-bg.png"
           alt=""
           onError={(event) => {
             event.currentTarget.style.display = "none";

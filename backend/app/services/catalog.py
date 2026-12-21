@@ -10,12 +10,35 @@ COUNTRIES = [
     {"code": "id", "name": "Индонезия", "flag": "🇮🇩", "prefix": "+62", "price_factor": 0.80, "availability": 0.9},
 ]
 
+# HeroSMS service codes from handler_api.php. Base prices are the provider's
+# starting prices in USD; the final price is base_price * country factor * MARKUP.
 SERVICES = [
-    {"code": "telegram", "name": "Telegram", "icon": "✈️", "base_price": 0.35, "available": 42},
-    {"code": "whatsapp", "name": "WhatsApp", "icon": "💬", "base_price": 0.45, "available": 36},
-    {"code": "google", "name": "Google", "icon": "🔍", "base_price": 0.28, "available": 58},
-    {"code": "openai", "name": "OpenAI", "icon": "🤖", "base_price": 0.85, "available": 14},
-    {"code": "discord", "name": "Discord", "icon": "🎮", "base_price": 0.40, "available": 27},
+    {"code": "full", "name": "Полная аренда", "icon": "📱", "base_price": 0.8551, "available": 12},
+    {"code": "go", "name": "Google, YouTube, Gmail", "icon": "🔍", "base_price": 0.0098, "available": 58},
+    {"code": "lf", "name": "TikTok / Douyin", "icon": "🎵", "base_price": 0.0059, "available": 40},
+    {"code": "tg", "name": "Telegram", "icon": "✈️", "base_price": 0.0195, "available": 42},
+    {"code": "fb", "name": "Facebook", "icon": "📘", "base_price": 0.0075, "available": 51},
+    {"code": "wa", "name": "WhatsApp", "icon": "💬", "base_price": 0.025, "available": 36},
+    {"code": "dr", "name": "OpenAI / ChatGPT", "icon": "🤖", "base_price": 0.03, "available": 14},
+    {"code": "ig", "name": "Instagram + Threads", "icon": "📷", "base_price": 0.015, "available": 33},
+    {"code": "ds", "name": "Discord", "icon": "🎮", "base_price": 0.012, "available": 27},
+    {"code": "vk", "name": "ВКонтакте / vk.com", "icon": "🔵", "base_price": 0.02, "available": 29},
+    {"code": "ts", "name": "PayPal", "icon": "💳", "base_price": 0.03, "available": 18},
+    {"code": "am", "name": "Amazon", "icon": "📦", "base_price": 0.015, "available": 24},
+    {"code": "wb", "name": "WeChat", "icon": "💚", "base_price": 0.04, "available": 16},
+    {"code": "yw", "name": "Grindr", "icon": "🌈", "base_price": 0.015, "available": 20},
+    {"code": "nf", "name": "Netflix", "icon": "🎬", "base_price": 0.02, "available": 22},
+    {"code": "vi", "name": "Viber", "icon": "💜", "base_price": 0.015, "available": 26},
+    {"code": "tw", "name": "Twitter / X", "icon": "𝕏", "base_price": 0.012, "available": 19},
+    {"code": "mb", "name": "Yahoo", "icon": "📨", "base_price": 0.01, "available": 31},
+    {"code": "tn", "name": "LinkedIn", "icon": "💼", "base_price": 0.015, "available": 21},
+    {"code": "mm", "name": "Microsoft", "icon": "🪟", "base_price": 0.01, "available": 35},
+    {"code": "yy", "name": "Venmo", "icon": "💵", "base_price": 0.03, "available": 13},
+    {"code": "fu", "name": "Snapchat", "icon": "👻", "base_price": 0.015, "available": 28},
+    {"code": "bw", "name": "Signal", "icon": "🔒", "base_price": 0.02, "available": 17},
+    {"code": "ew", "name": "Nike", "icon": "👟", "base_price": 0.015, "available": 15},
+    {"code": "dh", "name": "eBay", "icon": "🛒", "base_price": 0.015, "available": 23},
+    {"code": "ot", "name": "Mobile Legends / Любой другой", "icon": "🎯", "base_price": 0.02, "available": 48},
 ]
 
 
@@ -36,7 +59,7 @@ def find_service(code: str) -> dict | None:
 
 
 def price_for(country: dict, service: dict) -> float:
-    return round(service["base_price"] * country["price_factor"] * MARKUP, 2)
+    return round(service["base_price"] * country["price_factor"] * MARKUP, 4)
 
 
 def get_price(country_code: str, service_code: str) -> float | None:

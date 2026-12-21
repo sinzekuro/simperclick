@@ -59,7 +59,7 @@ export default function App() {
     markup: 1.3,
   });
   const [country, setCountry] = useState("us");
-  const [service, setService] = useState("telegram");
+  const [service, setService] = useState("tg");
   const [countryQuery, setCountryQuery] = useState("");
   const [serviceQuery, setServiceQuery] = useState("");
   const [orders, setOrders] = useState<Order[]>([]);
@@ -444,12 +444,12 @@ export default function App() {
       />
 
       <main
-        className="mx-auto w-full max-w-md px-4 pt-4"
-        style={{
-          paddingBottom: `calc(env(safe-area-inset-bottom, 0px) + ${
-            mainButtonVisible && isTelegram ? 150 : 96
-          }px)`,
-        }}
+        className="mx-auto w-full max-w-md px-4 pt-4 pb-24"
+        style={
+          mainButtonVisible && isTelegram
+            ? { paddingBottom: "calc(env(safe-area-inset-bottom, 0px) + 150px)" }
+            : undefined
+        }
       >
         {bootError && (
           <div className="mb-4 rounded-xl border border-tg-danger px-4 py-3 text-sm text-tg-danger">

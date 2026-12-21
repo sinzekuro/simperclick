@@ -126,35 +126,82 @@ function DiscordGlyph() {
   );
 }
 
-function FallbackGlyph({ name }: { name: string }) {
+function SimGlyph() {
   return (
-    <span className="text-[15px] font-bold leading-none text-white">
-      {(name.trim().charAt(0) || "?").toUpperCase()}
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.9"
+      strokeLinejoin="round"
+      className="h-[22px] w-[22px]"
+      aria-hidden="true"
+    >
+      <path d="M7 3h7l5 5v12a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1Z" />
+      <rect x="9" y="11" width="6" height="6" rx="1.2" />
+    </svg>
+  );
+}
+
+function Monogram({ label }: { label: string }) {
+  return (
+    <span
+      className={`font-extrabold leading-none text-white drop-shadow-sm ${
+        label.length > 1 ? "text-[13px]" : "text-[17px]"
+      }`}
+    >
+      {label}
     </span>
   );
 }
 
+function FallbackGlyph({ name }: { name: string }) {
+  return <Monogram label={(name.trim().charAt(0) || "?").toUpperCase()} />;
+}
+
+// HeroSMS service codes. Known brands get a glyph, the rest get a compact monogram.
 const BRANDS: Record<string, { bg: string; glyph: React.ReactNode }> = {
-  telegram: {
-    bg: "linear-gradient(140deg, #37b6f0 0%, #0e8fd6 100%)",
-    glyph: <TelegramGlyph />,
-  },
-  whatsapp: {
-    bg: "linear-gradient(140deg, #3be077 0%, #128c7e 100%)",
-    glyph: <WhatsAppGlyph />,
-  },
-  google: {
+  full: { bg: "linear-gradient(140deg, #22d3ee 0%, #0891b2 100%)", glyph: <SimGlyph /> },
+  go: {
     bg: "linear-gradient(140deg, #ffffff 0%, #e9ebee 100%)",
     glyph: <GoogleGlyph />,
   },
-  openai: {
+  lf: { bg: "linear-gradient(140deg, #a855f7 0%, #db2777 100%)", glyph: <Monogram label="T" /> },
+  tg: {
+    bg: "linear-gradient(140deg, #37b6f0 0%, #0e8fd6 100%)",
+    glyph: <TelegramGlyph />,
+  },
+  fb: { bg: "linear-gradient(140deg, #4f8dfd 0%, #1b4bc4 100%)", glyph: <Monogram label="f" /> },
+  wa: {
+    bg: "linear-gradient(140deg, #3be077 0%, #128c7e 100%)",
+    glyph: <WhatsAppGlyph />,
+  },
+  dr: {
     bg: "linear-gradient(140deg, #19c39a 0%, #0a6b55 100%)",
     glyph: <OpenAIGlyph />,
   },
-  discord: {
+  ig: { bg: "linear-gradient(140deg, #d946ef 0%, #7c3aed 100%)", glyph: <Monogram label="IG" /> },
+  ds: {
     bg: "linear-gradient(140deg, #7a85ff 0%, #4752c4 100%)",
     glyph: <DiscordGlyph />,
   },
+  vk: { bg: "linear-gradient(140deg, #5c9dee 0%, #2a5885 100%)", glyph: <Monogram label="VK" /> },
+  ts: { bg: "linear-gradient(140deg, #60a5fa 0%, #1d4ed8 100%)", glyph: <Monogram label="P" /> },
+  am: { bg: "linear-gradient(140deg, #334155 0%, #0f172a 100%)", glyph: <Monogram label="a" /> },
+  wb: { bg: "linear-gradient(140deg, #34d399 0%, #047857 100%)", glyph: <Monogram label="W" /> },
+  yw: { bg: "linear-gradient(140deg, #c084fc 0%, #6d28d9 100%)", glyph: <Monogram label="G" /> },
+  nf: { bg: "linear-gradient(140deg, #f43f5e 0%, #9f1239 100%)", glyph: <Monogram label="N" /> },
+  vi: { bg: "linear-gradient(140deg, #a78bfa 0%, #6d28d9 100%)", glyph: <Monogram label="V" /> },
+  tw: { bg: "linear-gradient(140deg, #52525b 0%, #18181b 100%)", glyph: <Monogram label="X" /> },
+  mb: { bg: "linear-gradient(140deg, #818cf8 0%, #4338ca 100%)", glyph: <Monogram label="Y" /> },
+  tn: { bg: "linear-gradient(140deg, #38bdf8 0%, #0369a1 100%)", glyph: <Monogram label="in" /> },
+  mm: { bg: "linear-gradient(140deg, #60a5fa 0%, #1e40af 100%)", glyph: <Monogram label="M" /> },
+  yy: { bg: "linear-gradient(140deg, #2dd4bf 0%, #0f766e 100%)", glyph: <Monogram label="V" /> },
+  fu: { bg: "linear-gradient(140deg, #e879f9 0%, #86198f 100%)", glyph: <Monogram label="S" /> },
+  bw: { bg: "linear-gradient(140deg, #38bdf8 0%, #075985 100%)", glyph: <Monogram label="S" /> },
+  ew: { bg: "linear-gradient(140deg, #64748b 0%, #1e293b 100%)", glyph: <Monogram label="N" /> },
+  dh: { bg: "linear-gradient(140deg, #22d3ee 0%, #4f46e5 100%)", glyph: <Monogram label="e" /> },
+  ot: { bg: "linear-gradient(140deg, #06b6d4 0%, #0e7490 100%)", glyph: <Monogram label="·" /> },
 };
 
 const FALLBACK_BRAND = {
@@ -186,7 +233,7 @@ export default function ServicePicker({
           value={query}
           onChange={(event) => onQueryChange(event.target.value)}
           placeholder={t(lang, "searchService")}
-          className="h-11 w-full rounded-2xl border border-white/[0.06] bg-[#161618] pl-10 pr-10 text-sm text-white outline-none transition-colors duration-200 placeholder:text-white/30 focus:border-[#22D3EE]/40 focus:bg-[#19191c]"
+          className="h-11 w-full rounded-2xl border border-white/5 bg-[#161618] pl-10 pr-10 text-sm text-white outline-none transition-colors duration-200 placeholder:text-white/30 focus:border-cyan-400/40 focus:bg-[#19191c]"
           aria-label={t(lang, "searchService")}
         />
         {query && (
@@ -223,18 +270,18 @@ export default function ServicePicker({
               aria-pressed={selected}
               className={`group flex w-full items-center gap-3 rounded-2xl border p-3 text-left transition-all duration-200 active:scale-[0.99] ${
                 selected
-                  ? "border-[#22D3EE]/50 bg-[#161618] shadow-[0_0_0_1px_rgba(34,211,238,0.12),0_10px_30px_rgba(34,211,238,0.08)]"
-                  : "border-white/[0.06] bg-[#161618] hover:border-white/[0.12]"
+                  ? "border-cyan-400/50 bg-[#161618] shadow-[0_0_0_1px_rgba(34,211,238,0.12),0_10px_30px_rgba(34,211,238,0.08)]"
+                  : "border-white/5 bg-[#161618] hover:border-white/10"
               }`}
             >
               <span
-                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[14px] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.28),0_4px_14px_rgba(0,0,0,0.4)] ring-1 ring-white/10"
+                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.28),0_4px_14px_rgba(0,0,0,0.4)] ring-1 ring-white/10"
                 style={{ backgroundImage: brand.bg }}
               >
                 {brand.glyph ?? <FallbackGlyph name={service.name} />}
               </span>
 
-              <span className="min-w-0 flex-1">
+              <span className="min-w-0 flex-1 text-center">
                 <span className="block truncate text-sm font-semibold text-white">
                   {service.name}
                 </span>
@@ -245,9 +292,7 @@ export default function ServicePicker({
 
               <span
                 className={`shrink-0 transition-colors duration-200 ${
-                  selected
-                    ? "text-[#22D3EE]"
-                    : "text-white/25 group-hover:text-white/50"
+                  selected ? "text-cyan-400" : "text-white/25 group-hover:text-white/50"
                 }`}
               >
                 <ChevronIcon />

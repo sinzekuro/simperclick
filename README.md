@@ -75,7 +75,7 @@ ACTIVATION_TTL_SECONDS=1200
 FRONTEND_DIST_DIR=frontend/dist
 
 SMS_API_KEY=
-SMS_PROVIDER_BASE_URL=https://api.sms-activate.org/stubs/handler_api.php
+SMS_PROVIDER_BASE_URL=https://hero-sms.com/stubs/handler_api.php
 SMS_MOCK_DELAY=8
 
 BOT_TOKEN=

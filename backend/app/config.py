@@ -19,7 +19,7 @@ class Settings(BaseSettings):
     frontend_dist_dir: str = str(BASE_DIR.parent / "frontend" / "dist")
 
     sms_api_key: str = ""
-    sms_provider_base_url: str = "https://api.sms-activate.org/stubs/handler_api.php"
+    sms_provider_base_url: str = "https://hero-sms.com/stubs/handler_api.php"
     sms_mock_delay: int = 8
 
     bot_token: str = ""
