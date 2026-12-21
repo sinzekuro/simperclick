@@ -80,10 +80,14 @@ def main_menu_keyboard() -> InlineKeyboardMarkup:
         url=SUPPORT_URL,
         icon_custom_emoji_id="5465171688876416140",
     )
+    channel_button = InlineKeyboardButton(
+        text="Наш канал",
+        url="https://t.me/simperclick",
+    )
     return InlineKeyboardMarkup(
         inline_keyboard=[
             [cabinet_button],
-            [support_button],
+            [support_button, channel_button],
             [
                 InlineKeyboardButton(
                     text="Политика конфиденциальности",

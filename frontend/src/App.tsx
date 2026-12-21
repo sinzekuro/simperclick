@@ -11,6 +11,7 @@ import PromoBanner from "./components/PromoBanner";
 import ServicePicker from "./components/ServicePicker";
 import SubscriptionGate from "./components/SubscriptionGate";
 import Toast from "./components/Toast";
+import TelegramFloatButton from "./components/TelegramFloatButton";
 import TopUpModal from "./components/TopUpModal";
 import { api } from "./api";
 import { formatPrice, interpolate, t, type Currency, type Lang } from "./i18n";
@@ -583,6 +584,7 @@ export default function App() {
       </main>
 
       <BottomNav value={tab} onChange={switchTab} activeCount={activeCount} lang={lang} />
+      <TelegramFloatButton raised={buyBarVisible} />
       <BuyBar
         visible={buyBarVisible}
         label={`${selectedService?.name ?? ""} · ${countryName}`}
