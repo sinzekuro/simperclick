@@ -1,13 +1,15 @@
 import { useEffect, useRef, useState, type TouchEvent } from "react";
 import { hapticImpact } from "../telegram";
 
-const SLIDES = [
-  { src: "/promo-banner-main.png", alt: "SPC | SimPerClick" },
-  { src: "/promo-banner-ln.png", alt: "LN Community" },
-];
-
 const LN_URL = "https://t.me/LNReputation_bot";
+const ANLOK_URL = "https://t.me/unlackapp";
 const SWIPE_THRESHOLD = 30;
+
+const SLIDES = [
+  { src: "/promo-banner-main.png", alt: "SPC | SimPerClick", url: null },
+  { src: "/promo-banner-ln.png", alt: "LN Community", url: LN_URL },
+  { src: "/promo-banner-anlok.png", alt: "АНЛОК — VPN, Донат и Подписки", url: ANLOK_URL },
+];
 
 export default function PromoBanner({ onOpenProfile }: { onOpenProfile: () => void }) {
   const [slide, setSlide] = useState(0);
@@ -32,12 +34,13 @@ export default function PromoBanner({ onOpenProfile }: { onOpenProfile: () => vo
     setSlide((current) => (current - 1 + SLIDES.length) % SLIDES.length);
 
   const handleSlideClick = (index: number) => {
+    // HapticFeedback.impactOccurred('light') via the hapticImpact wrapper.
     haptic();
-    if (index === 0) {
-      onOpenProfile();
+    const url = SLIDES[index]?.url;
+    if (!url) {
+      if (index === 0) onOpenProfile();
       return;
     }
-    const url = LN_URL;
     if (window.Telegram?.WebApp?.openTelegramLink) {
       window.Telegram.WebApp.openTelegramLink(url);
     } else {
@@ -84,6 +87,7 @@ export default function PromoBanner({ onOpenProfile }: { onOpenProfile: () => vo
         </div>
       </div>
 
+      {/* One indicator per slide (3): derived from SLIDES.length. */}
       <div className="mt-2 flex justify-center gap-1.5">
         {SLIDES.map((item, index) => (
           <button
