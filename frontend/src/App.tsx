@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import AdRequestModal from "./components/AdRequestModal";
 import BottomNav from "./components/BottomNav";
+import BuyBar from "./components/BuyBar";
 import CountryPicker from "./components/CountryPicker";
 import Header from "./components/Header";
 import OrderCard from "./components/OrderCard";
+import PopularServices from "./components/PopularServices";
 import ProfileScreen from "./components/ProfileScreen";
 import PromoBanner from "./components/PromoBanner";
 import ServicePicker from "./components/ServicePicker";
@@ -59,7 +61,7 @@ export default function App() {
     markup: 1.3,
   });
   const [country, setCountry] = useState("us");
-  const [service, setService] = useState("tg");
+  const [service, setService] = useState("");
   const [countryQuery, setCountryQuery] = useState("");
   const [serviceQuery, setServiceQuery] = useState("");
   const [orders, setOrders] = useState<Order[]>([]);
@@ -78,13 +80,15 @@ export default function App() {
   const selectedService = catalog.services.find((item) => item.code === service) ?? null;
   const activeCount = orders.filter((order) => order.status === "active").length;
   const gateActive = subscription?.subscribed === false;
-  const mainButtonVisible =
+  const buyBarVisible =
     !gateActive &&
     tab === "home" &&
     contentType === "number" &&
     !topUpOpen &&
-    Boolean(selectedService) &&
-    Boolean(profile);
+    !adOpen &&
+    Boolean(selectedService);
+  const countryName =
+    catalog.countries.find((item) => item.code === country)?.name ?? country.toUpperCase();
 
   const notify = useCallback((message: string, error = false) => {
     setToast({ message, error });
@@ -239,6 +243,7 @@ export default function App() {
       setOrders((previous) => [order, ...previous]);
       setProfile(await api.auth(user));
       setTab("orders");
+      setService("");
       hapticNotification(webAppRef.current, "success");
       notify(t(lang, "bought"));
     } catch (error) {
@@ -251,27 +256,20 @@ export default function App() {
     }
   }, [profile, user, country, service, lang, notify]);
 
-  useEffect(() => {
-    const button = webAppRef.current?.MainButton;
-    if (!button) return;
+  const handleSelectService = useCallback((code: string) => {
+    hapticImpact(webAppRef.current, "light");
+    setService((current) => (current === code ? "" : code));
+  }, []);
 
-    button.setText(
-      selectedService
-        ? `${t(lang, "buyFor")} ${formatPrice(selectedService.price, currency)}`
-        : t(lang, "chooseNumber")
-    );
-    if (mainButtonVisible) {
-      button.show();
-      if (busy) button.disable();
-      else button.enable();
-      button.onClick(handleBuy);
-    } else {
-      button.hide();
-    }
-    return () => {
-      button.offClick(handleBuy);
-    };
-  }, [mainButtonVisible, selectedService, busy, handleBuy, lang, currency]);
+  const handleBuyClick = useCallback(() => {
+    hapticImpact(webAppRef.current, "light");
+    void handleBuy();
+  }, [handleBuy]);
+
+  const handleResetSelection = useCallback(() => {
+    hapticImpact(webAppRef.current, "light");
+    setService("");
+  }, []);
 
   useEffect(() => {
     const button = webAppRef.current?.BackButton;
@@ -281,14 +279,15 @@ export default function App() {
       hapticImpact(webAppRef.current, "light");
       if (adOpen) setAdOpen(false);
       else if (topUpOpen) setTopUpOpen(false);
+      else if (service) setService("");
       else if (tab !== "home") setTab("home");
     };
 
-    if (!gateActive && (adOpen || topUpOpen || tab !== "home")) button.show();
+    if (!gateActive && (adOpen || topUpOpen || service || tab !== "home")) button.show();
     else button.hide();
     button.onClick(handler);
     return () => button.offClick(handler);
-  }, [tab, topUpOpen, adOpen, gateActive]);
+  }, [tab, topUpOpen, adOpen, gateActive, service]);
 
   const handleCopy = useCallback(
     async (text: string, label: string) => {
@@ -446,8 +445,8 @@ export default function App() {
       <main
         className="mx-auto w-full max-w-md px-4 pt-4 pb-24"
         style={
-          mainButtonVisible && isTelegram
-            ? { paddingBottom: "calc(env(safe-area-inset-bottom, 0px) + 150px)" }
+          buyBarVisible
+            ? { paddingBottom: "calc(env(safe-area-inset-bottom, 0px) + 180px)" }
             : undefined
         }
       >
@@ -490,6 +489,15 @@ export default function App() {
 
             {contentType === "number" ? (
               <>
+                {serviceQuery.trim().length === 0 && (
+                  <PopularServices
+                    services={catalog.services}
+                    value={service}
+                    lang={lang}
+                    currency={currency}
+                    onSelect={handleSelectService}
+                  />
+                )}
                 <CountryPicker
                   countries={catalog.countries}
                   value={country}
@@ -501,25 +509,13 @@ export default function App() {
                 <ServicePicker
                   services={catalog.services}
                   value={service}
-                  onChange={setService}
+                  onChange={handleSelectService}
                   query={serviceQuery}
                   onQueryChange={setServiceQuery}
                   loading={loadingCatalog}
                   lang={lang}
                   currency={currency}
                 />
-                {!isTelegram && (
-                  <button
-                    type="button"
-                    disabled={!profile || busy || !selectedService}
-                    onClick={handleBuy}
-                    className="w-full rounded-xl bg-gradient-to-r from-[#22D3EE] to-[#14B8A6] py-4 text-base font-bold text-[#03211d] shadow-[0_10px_30px_rgba(34,211,238,0.16)] disabled:opacity-50"
-                  >
-                    {busy
-                      ? "..."
-                      : `${t(lang, "buyFor")} ${formatPrice(selectedService?.price ?? 0, currency)}`}
-                  </button>
-                )}
                 <p className="px-2 text-center text-[11px] leading-relaxed text-tg-hint">
                   {t(lang, "purchaseHint")}
                 </p>
@@ -601,12 +597,15 @@ export default function App() {
         )}
       </main>
 
-      <BottomNav
-        value={tab}
-        onChange={switchTab}
-        activeCount={activeCount}
-        mainButtonVisible={mainButtonVisible && isTelegram}
+      <BottomNav value={tab} onChange={switchTab} activeCount={activeCount} lang={lang} />
+      <BuyBar
+        visible={buyBarVisible}
+        label={`${selectedService?.name ?? ""} · ${countryName}`}
+        buyLabel={`${t(lang, "buyFor")} ${formatPrice(selectedService?.price ?? 0, currency)}`}
         lang={lang}
+        busy={busy}
+        onBuy={handleBuyClick}
+        onReset={handleResetSelection}
       />
       <TopUpModal
         open={topUpOpen}

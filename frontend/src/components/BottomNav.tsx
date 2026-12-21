@@ -5,7 +5,6 @@ interface BottomNavProps {
   value: Tab;
   onChange: (tab: Tab) => void;
   activeCount: number;
-  mainButtonVisible: boolean;
   lang: Lang;
 }
 
@@ -13,7 +12,6 @@ export default function BottomNav({
   value,
   onChange,
   activeCount,
-  mainButtonVisible,
   lang,
 }: BottomNavProps) {
   const items: Array<{ key: Tab; label: string; icon: React.ReactNode }> = [
@@ -73,10 +71,7 @@ export default function BottomNav({
   ];
 
   return (
-    <div
-      className="pointer-events-none fixed inset-x-0 bottom-5 z-30 flex justify-center"
-      style={mainButtonVisible ? { bottom: "76px" } : undefined}
-    >
+    <div className="pointer-events-none fixed inset-x-0 bottom-5 z-30 flex justify-center">
       <nav
         aria-label={t(lang, "appName")}
         className="pointer-events-auto flex items-center gap-1 rounded-full border border-white/5 bg-[#1C1C1E]/95 px-2 py-1.5 shadow-2xl backdrop-blur-md"

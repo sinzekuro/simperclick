@@ -3,16 +3,6 @@ import type { TelegramUser } from "./types";
 export type ImpactType = "light" | "medium" | "heavy" | "rigid" | "soft";
 export type NotificationType = "error" | "success" | "warning";
 
-export interface WebAppButton {
-  show(): void;
-  hide(): void;
-  setText(text: string): void;
-  onClick(callback: () => void): void;
-  offClick(callback: () => void): void;
-  enable(): void;
-  disable(): void;
-}
-
 export interface WebAppBackButton {
   show(): void;
   hide(): void;
@@ -24,7 +14,7 @@ export interface TelegramWebApp {
   ready(): void;
   expand(): void;
   close(): void;
-  MainButton: WebAppButton;
+  MainButton?: { hide(): void };
   BackButton: WebAppBackButton;
   HapticFeedback: {
     impactOccurred(type: ImpactType): void;
@@ -56,6 +46,12 @@ export const DEV_USER: TelegramUser = {
 };
 
 export function getWebApp(): TelegramWebApp | null {
+  // The native MainButton is never used by this UI - keep it hidden at all times.
+  try {
+    window.Telegram?.WebApp?.MainButton?.hide();
+  } catch {
+    // ignore SDK errors
+  }
   const webApp = window.Telegram?.WebApp ?? null;
   if (webApp) {
     webApp.ready();

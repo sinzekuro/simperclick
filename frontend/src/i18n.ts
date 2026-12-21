@@ -6,6 +6,7 @@ export const RUB_RATE = 83.46;
 const ru = {
   appName: "SPC | SimPerClick",
   searchService: "Найти сервис",
+  popular: "Популярное",
   country: "Страна",
   numberTab: "Номер",
   mailTab: "Почта",
@@ -84,6 +85,7 @@ const ru = {
 const en: Record<keyof typeof ru, string> = {
   appName: "SPC | SimPerClick",
   searchService: "Search service",
+  popular: "Popular",
   country: "Country",
   numberTab: "Number",
   mailTab: "Mail",

@@ -270,7 +270,7 @@ export default function ServicePicker({
               aria-pressed={selected}
               className={`group flex w-full items-center gap-3 rounded-2xl border p-3 text-left transition-all duration-200 active:scale-[0.99] ${
                 selected
-                  ? "border-cyan-400/50 bg-[#161618] shadow-[0_0_0_1px_rgba(34,211,238,0.12),0_10px_30px_rgba(34,211,238,0.08)]"
+                  ? "border-cyan-400 bg-cyan-500/10 shadow-[0_0_0_1px_rgba(34,211,238,0.12),0_10px_30px_rgba(34,211,238,0.08)]"
                   : "border-white/5 bg-[#161618] hover:border-white/10"
               }`}
             >
