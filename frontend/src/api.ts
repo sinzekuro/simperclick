@@ -85,10 +85,4 @@ export const api = {
         message,
       }),
     }),
-
-  topup: (telegramId: number, amount: number): Promise<User> =>
-    request<User>("/topup", {
-      method: "POST",
-      body: JSON.stringify({ telegram_id: telegramId, amount }),
-    }),
 };

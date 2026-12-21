@@ -17,7 +17,6 @@ from ..schemas import (
     CatalogOut,
     OkOut,
     OrderOut,
-    TopUpRequest,
     UserOut,
 )
 from ..services.catalog import get_catalog, get_price
@@ -42,7 +41,11 @@ def serialize_order(order: Order) -> OrderOut:
 
 @router.get("/health")
 async def health() -> dict:
-    return {"status": "ok", "mock_mode": settings.sms_mock_mode}
+    return {
+        "status": "ok",
+        "provider": "herosms",
+        "api_key_configured": bool(settings.sms_api_key.strip()),
+    }
 
 
 @router.get("/subscription/{telegram_id}")
@@ -109,10 +112,12 @@ async def buy(payload: BuyRequest, session: AsyncSession = Depends(get_session))
     if user.balance < price:
         raise HTTPException(status_code=400, detail="Недостаточно средств на балансе")
 
+    # The provider is called BEFORE any debit: on NO_NUMBERS / NO_BALANCE / network
+    # errors the user keeps their balance and sees the Russian ProviderError text.
     try:
         number = await sms_provider.get_number(payload.country_code, payload.service_code)
     except ProviderError as exc:
-        raise HTTPException(status_code=502, detail=f"Провайдер номеров недоступен: {exc}") from exc
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
 
     order = Order(
         telegram_id=user.telegram_id,
@@ -218,17 +223,6 @@ async def resend(order_id: int, session: AsyncSession = Depends(get_session)) ->
     except ProviderError as exc:
         raise HTTPException(status_code=502, detail=f"Не удалось запросить SMS: {exc}") from exc
     return OkOut(message="Повторный запрос SMS отправлен")
-
-
-@router.post("/topup", response_model=UserOut)
-async def topup(payload: TopUpRequest, session: AsyncSession = Depends(get_session)) -> User:
-    user = await session.get(User, payload.telegram_id)
-    if user is None:
-        raise HTTPException(status_code=404, detail="Профиль не найден. Сначала вызовите /api/auth")
-    user.balance = round(user.balance + payload.amount, 2)
-    await session.commit()
-    await session.refresh(user)
-    return user
 
 
 @router.post("/ad-request", response_model=AdRequestOut)

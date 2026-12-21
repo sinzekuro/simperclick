@@ -1,16 +1,36 @@
+"""Production HeroSMS client (handler_api.php).
+
+No mock/stub simulation: every request goes to the real provider endpoint.
+"""
+
 import json
-import random
-import time
-import uuid
+import logging
 from dataclasses import dataclass
 
 import httpx
 
 from ..config import settings
 
+logger = logging.getLogger(__name__)
+
+# handler_api.php status codes -> clear Russian messages for the frontend.
+PROVIDER_ERROR_MESSAGES: dict[str, str] = {
+    "NO_NUMBERS": "Нет свободных номеров для этой страны, выберите другую",
+    "NO_BALANCE": "Временно недоступно",
+    "BAD_KEY": "Временно недоступно",
+    "BAD_ACTION": "Временно недоступно",
+    "BAD_SERVICE": "Сервис временно недоступен, выберите другой",
+    "BAD_STATUS": "Временно недоступно",
+    "BANNED": "Временно недоступно",
+    "ERROR_SQL": "Временно недоступно",
+    "NO_ACTIVATION": "Активация не найдена",
+    "WRONG_ACTIVATION_ID": "Активация не найдена",
+    "WRONG_EXCEPTION_PHONE": "Временно недоступно",
+}
+
 
 class ProviderError(Exception):
-    pass
+    """Provider failure with a message that is safe to show to the user."""
 
 
 def retail_price(base_price: float) -> float:
@@ -19,6 +39,11 @@ def retail_price(base_price: float) -> float:
     markup = 1 + PRICE_MARKUP_PERCENT / 100 (4.0 at the default 300%).
     """
     return round(float(base_price) * settings.price_markup_multiplier, 4)
+
+
+def provider_error(response: str, fallback: str = "Временно недоступно") -> ProviderError:
+    code = (response or "").strip().upper()
+    return ProviderError(PROVIDER_ERROR_MESSAGES.get(code, fallback))
 
 
 @dataclass
@@ -37,9 +62,8 @@ class SmsProviderService:
     def __init__(self) -> None:
         self.api_key = settings.sms_api_key.strip()
         self.base_url = settings.sms_provider_base_url.rstrip("/")
-        self.mock_mode = settings.sms_mock_mode
-        self.mock_delay = settings.sms_mock_delay
-        self._mock_orders: dict[str, dict] = {}
+        if not self.api_key:
+            logger.warning("SMS_API_KEY is empty - HeroSMS requests will be rejected")
 
     @property
     def endpoint(self) -> str:
@@ -51,18 +75,6 @@ class SmsProviderService:
         response.raise_for_status()
         return response.text.strip()
 
-    def _mock_phone(self, country: str) -> str:
-        prefixes = {
-            "us": "+1",
-            "nl": "+31",
-            "de": "+49",
-            "gb": "+44",
-            "id": "+62",
-        }
-        prefix = prefixes.get(country.lower(), "+1")
-        first = random.choice("23456789")
-        return prefix + first + "".join(random.choice("0123456789") for _ in range(9))
-
     async def get_prices(
         self, country: str | None = None, service: str | None = None
     ) -> dict[str, dict[str, float]]:
@@ -71,12 +83,8 @@ class SmsProviderService:
         HeroSMS / SMS-Activate answer with
         {"<country>": {"<service>": {"price": <wholesale>, "count": <n>}, ...}, ...}.
         Every wholesale price is converted with retail_price(), i.e. multiplied by
-        1 + PRICE_MARKUP_PERCENT / 100, so the result can be displayed and charged
-        as-is. Mock mode has no real prices and returns an empty mapping.
+        1 + PRICE_MARKUP_PERCENT / 100 (4.0 by default).
         """
-        if self.mock_mode:
-            return {}
-
         params: dict = {"api_key": self.api_key, "action": "getPrices"}
         if country:
             params["country"] = country.upper()
@@ -86,14 +94,15 @@ class SmsProviderService:
         try:
             response = await self._request(params)
         except httpx.HTTPError as exc:
-            raise ProviderError(f"сетевая ошибка: {exc}") from exc
+            logger.warning("HeroSMS getPrices failed: %s", exc)
+            raise ProviderError("Цены провайдера временно недоступны") from exc
 
         try:
             raw = json.loads(response)
         except ValueError as exc:
-            raise ProviderError(response or "пустой ответ провайдера") from exc
+            raise provider_error(response, "Цены провайдера временно недоступны") from exc
         if not isinstance(raw, dict):
-            raise ProviderError("неожиданный формат ответа getPrices")
+            raise ProviderError("Цены провайдера временно недоступны")
 
         result: dict[str, dict[str, float]] = {}
         for country_code, services in raw.items():
@@ -112,20 +121,6 @@ class SmsProviderService:
         return result
 
     async def get_number(self, country: str, service: str) -> ProviderNumber:
-        if self.mock_mode:
-            provider_order_id = f"mock-{uuid.uuid4().hex[:12]}"
-            now = time.time()
-            self._mock_orders[provider_order_id] = {
-                "phone": self._mock_phone(country),
-                "created_at": now,
-                "sms_at": now + self.mock_delay,
-                "code": f"{random.randint(100000, 999999)}",
-                "status": "active",
-                "country": country,
-                "service": service,
-            }
-            return ProviderNumber(provider_order_id, self._mock_orders[provider_order_id]["phone"])
-
         params = {
             "api_key": self.api_key,
             "action": "getNumber",
@@ -135,26 +130,17 @@ class SmsProviderService:
         try:
             response = await self._request(params)
         except httpx.HTTPError as exc:
-            raise ProviderError(f"сетевая ошибка: {exc}") from exc
+            logger.warning("HeroSMS getNumber failed for %s/%s: %s", country, service, exc)
+            raise ProviderError("Провайдер номеров временно недоступен, попробуйте позже") from exc
 
         parts = response.split(":")
         if len(parts) == 3 and parts[0] == "ACCESS_NUMBER":
             return ProviderNumber(provider_order_id=parts[1], phone=parts[2])
-        raise ProviderError(response or "пустой ответ провайдера")
+
+        logger.warning("HeroSMS getNumber for %s/%s: %s", country, service, response or "<empty>")
+        raise provider_error(response)
 
     async def check_sms(self, provider_order_id: str) -> ProviderSms:
-        if self.mock_mode:
-            order = self._mock_orders.get(provider_order_id)
-            if order is None or order["status"] != "active":
-                return ProviderSms("expired")
-            now = time.time()
-            if now >= order["sms_at"]:
-                return ProviderSms("received", order["code"])
-            if now - order["created_at"] >= settings.activation_ttl_seconds:
-                order["status"] = "expired"
-                return ProviderSms("expired")
-            return ProviderSms("waiting")
-
         params = {
             "api_key": self.api_key,
             "action": "getStatus",
@@ -163,24 +149,29 @@ class SmsProviderService:
         try:
             response = await self._request(params)
         except httpx.HTTPError as exc:
-            raise ProviderError(f"сетевая ошибка: {exc}") from exc
+            logger.warning("HeroSMS getStatus failed for %s: %s", provider_order_id, exc)
+            raise ProviderError("Не удалось проверить статус активации") from exc
 
+        # Modern handler_api.php answers.
+        if response.startswith("STATUS_OK:"):
+            return ProviderSms("received", response.split(":", 1)[1])
+        if response in {"STATUS_WAIT_CODE", "STATUS_WAIT_RESEND"}:
+            return ProviderSms("waiting")
+        if response in {"STATUS_CANCEL", "STATUS_EXPIRED"}:
+            return ProviderSms("expired")
+
+        # Legacy STATUS:1:code / STATUS:0 answers.
         parts = response.split(":")
-        if len(parts) >= 2 and parts[0] == "STATUS":
+        if parts[0] == "STATUS":
             if parts[1] == "1":
                 return ProviderSms("received", parts[2] if len(parts) > 2 else None)
             if parts[1] == "0":
                 return ProviderSms("waiting")
             return ProviderSms("expired")
-        raise ProviderError(response or "пустой ответ провайдера")
+
+        raise provider_error(response, "Не удалось проверить статус активации")
 
     async def cancel(self, provider_order_id: str) -> None:
-        if self.mock_mode:
-            order = self._mock_orders.get(provider_order_id)
-            if order is not None:
-                order["status"] = "cancelled"
-            return
-
         params = {
             "api_key": self.api_key,
             "action": "setStatus",
@@ -190,18 +181,12 @@ class SmsProviderService:
         try:
             response = await self._request(params)
         except httpx.HTTPError as exc:
-            raise ProviderError(f"сетевая ошибка: {exc}") from exc
-        if response.upper() not in {"SUCCESS", "OK", "ACCESS_CANCEL"}:
-            raise ProviderError(response or "пустой ответ провайдера")
+            logger.warning("HeroSMS setStatus(8) failed for %s: %s", provider_order_id, exc)
+            raise ProviderError("Не удалось отменить активацию, попробуйте позже") from exc
+        if response.upper() not in {"ACCESS_CANCEL", "SUCCESS", "OK"}:
+            raise provider_error(response, "Не удалось отменить активацию, попробуйте позже")
 
     async def resend_sms(self, provider_order_id: str) -> None:
-        if self.mock_mode:
-            order = self._mock_orders.get(provider_order_id)
-            if order is None or order["status"] != "active":
-                return
-            order["sms_at"] = time.time() + 5
-            return
-
         params = {
             "api_key": self.api_key,
             "action": "setStatus",
@@ -211,9 +196,10 @@ class SmsProviderService:
         try:
             response = await self._request(params)
         except httpx.HTTPError as exc:
-            raise ProviderError(f"сетевая ошибка: {exc}") from exc
-        if response.upper() not in {"SUCCESS", "OK"}:
-            raise ProviderError(response or "пустой ответ провайдера")
+            logger.warning("HeroSMS setStatus(3) failed for %s: %s", provider_order_id, exc)
+            raise ProviderError("Не удалось запросить SMS, попробуйте позже") from exc
+        if response.upper() not in {"ACCESS_RETRY_GET", "ACCESS_READY", "SUCCESS", "OK"}:
+            raise provider_error(response, "Не удалось запросить SMS, попробуйте позже")
 
 
 sms_provider = SmsProviderService()

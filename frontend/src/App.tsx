@@ -352,23 +352,6 @@ export default function App() {
     [lang, notify]
   );
 
-  const handleTopUp = useCallback(
-    async (amount: number) => {
-      setBusy(true);
-      hapticImpact(webAppRef.current, "medium");
-      try {
-        setProfile(await api.topup(user.id, amount));
-        setTopUpOpen(false);
-        notify(`+$${amount.toFixed(2)}`);
-      } catch (error) {
-        notify(error instanceof Error ? error.message : "Ошибка пополнения", true);
-      } finally {
-        setBusy(false);
-      }
-    },
-    [user.id, notify]
-  );
-
   const handleAdRequest = useCallback(
     async (contact: string, message: string) => {
       setAdBusy(true);
@@ -597,9 +580,9 @@ export default function App() {
       <TopUpModal
         open={topUpOpen}
         onClose={() => setTopUpOpen(false)}
-        onTopUp={handleTopUp}
-        busy={busy}
         lang={lang}
+        userId={user.id}
+        username={user.username}
       />
       <AdRequestModal
         open={adOpen}

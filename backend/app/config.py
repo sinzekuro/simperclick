@@ -14,14 +14,13 @@ class Settings(BaseSettings):
 
     app_title: str = "Virtual SMS Telegram Mini App"
     database_url: str = f"sqlite+aiosqlite:///{BASE_DIR / 'sms_app.db'}"
-    initial_balance: float = 10.0
+    initial_balance: float = 0.0
     price_markup_percent: float = 300.0
     activation_ttl_seconds: int = 20 * 60
     frontend_dist_dir: str = str(BASE_DIR.parent / "frontend" / "dist")
 
     sms_api_key: str = ""
     sms_provider_base_url: str = "https://hero-sms.com/stubs/handler_api.php"
-    sms_mock_delay: int = 8
 
     bot_token: str = ""
     channel_username: str = "@simperclick"
@@ -45,10 +44,6 @@ class Settings(BaseSettings):
     @property
     def channel_url(self) -> str:
         return f"https://t.me/{self.channel_username.strip().lstrip('@')}"
-
-    @property
-    def sms_mock_mode(self) -> bool:
-        return not bool(self.sms_api_key.strip())
 
     @property
     def cors_origin_list(self) -> list[str]:

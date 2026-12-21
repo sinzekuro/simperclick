@@ -9,7 +9,7 @@
 - **Окружение:** один корневой файл `.env`, виртуальное окружение не используется
 
 > ⚠️ `initData` не проверяется криптографически (по заданию): пользователь берётся
-> из `initDataUnsafe.user.id`. Это демо-режим.
+> из `initDataUnsafe.user.id`.
 
 ## Структура проекта
 
@@ -26,8 +26,8 @@
 │   │   ├── schemas.py
 │   │   ├── routers/api.py
 │   │   └── services/
-│   │       ├── catalog.py      # страны, сервисы, цены +30%
-│   │       └── sms_provider.py # handler_api.php + Mock-режим
+│   │       ├── catalog.py      # страны, сервисы, цены +300%
+│   │       └── sms_provider.py # HeroSMS handler_api.php (только реальный API)
 │   ├── requirements.txt
 │   └── Dockerfile
 ├── bot/
@@ -70,14 +70,13 @@
 
 ```env
 DATABASE_URL=sqlite+aiosqlite:///./sms_app.db
-INITIAL_BALANCE=10.0
+INITIAL_BALANCE=0.0
 PRICE_MARKUP_PERCENT=300.0
 ACTIVATION_TTL_SECONDS=1200
 FRONTEND_DIST_DIR=frontend/dist
 
 SMS_API_KEY=
 SMS_PROVIDER_BASE_URL=https://hero-sms.com/stubs/handler_api.php
-SMS_MOCK_DELAY=8
 
 BOT_TOKEN=
 CHANNEL_USERNAME=@simperclick
@@ -93,13 +92,12 @@ CORS_ORIGINS=*
 | Переменная | Назначение |
 | --- | --- |
 | `DATABASE_URL` | SQLite-база, создаётся автоматически |
-| `INITIAL_BALANCE` | Стартовый баланс, `$10` |
+| `INITIAL_BALANCE` | Стартовый баланс, `$0.00` |
 | `PRICE_MARKUP_PERCENT` | Наценка на закупочную цену; `300.0` → множитель `4.0` |
 | `ACTIVATION_TTL_SECONDS` | Время жизни номера, 20 минут |
 | `FRONTEND_DIST_DIR` | Папка со сборкой фронтенда |
-| `SMS_API_KEY` | Ключ агрегатора; пусто → Mock |
-| `SMS_PROVIDER_BASE_URL` | `stubs/handler_api.php` |
-| `SMS_MOCK_DELAY` | Задержка кода в Mock, 8 секунд |
+| `SMS_API_KEY` | Ключ HeroSMS (обязателен в проде; задаётся в Render) |
+| `SMS_PROVIDER_BASE_URL` | `https://hero-sms.com/stubs/handler_api.php` |
 | `BOT_TOKEN` | Токен бота: и для бота, и для проверки подписки в API |
 | `CHANNEL_USERNAME` | Канал обязательной подписки |
 | `WEBAPP_URL` | HTTPS-адрес Mini App для `WebAppInfo` и BotFather |
@@ -166,7 +164,8 @@ python bot/bot.py
   в БД и уходит в Telegram админам из `ADMIN_TELEGRAM_IDS` через Bot API.
 - `ready()` + `expand()`, нативные цвета Telegram, `HapticFeedback`,
   `showToast`, `BackButton`, уведомление `success` при приходе кода.
-- Pollинг `/api/check-sms/{order_id}` каждые 3 секунды; Mock присылает код через 8 секунд.
+- Поллинг `/api/check-sms/{order_id}` каждые 3 секунды; статус и код приходят из HeroSMS.
+- Пополнение: сумма в ₽ с быстрым выбором, заявка с Telegram ID уходит в чат `@simperclick`.
 
 ## HTTPS и BotFather
 
@@ -188,16 +187,15 @@ ngrok http 8000
 
 | Метод | Путь | Описание |
 | --- | --- | --- |
-| `GET` | `/api/health` | Состояние и mock-режим |
+| `GET` | `/api/health` | Состояние, провайдер, наличие `SMS_API_KEY` |
 | `GET` | `/api/subscription/{telegram_id}` | Проверка подписки |
 | `POST` | `/api/auth` | Профиль по `telegram_id` |
-| `GET` | `/api/services?country=us` | Каталог, цены +30%, остатки |
+| `GET` | `/api/services?country=us` | Каталог, цены +300% (×4.0), остатки |
 | `POST` | `/api/buy` | Покупка номера |
 | `GET` | `/api/orders/{telegram_id}` | Заказы |
 | `GET` | `/api/check-sms/{order_id}` | Статус и код |
 | `POST` | `/api/cancel/{order_id}` | Отмена и возврат |
 | `POST` | `/api/resend/{order_id}` | Повтор кода |
-| `POST` | `/api/topup` | Тестовое пополнение +$10 |
 | `POST` | `/api/ad-request` | Заявка на баннерную рекламу + уведомление админам |
 
 ## Деплой
@@ -211,8 +209,9 @@ ngrok http 8000
 - **Start Command:** `python -m uvicorn app.main:app --app-dir backend --host 0.0.0.0 --port $PORT`
 - **Python Version:** `3.12.8` (берётся из `runtime.txt`)
 
-В Environment Variables Render задайте `BOT_TOKEN`, `CHANNEL_USERNAME=@simperclick`,
-`ADMIN_TELEGRAM_IDS=8283177982,6850811217`,
+В Environment Variables Render задайте `SMS_API_KEY` (ключ HeroSMS, обязателен),
+`BOT_TOKEN`, `CHANNEL_USERNAME=@simperclick`, `INITIAL_BALANCE=0.0`,
+`PRICE_MARKUP_PERCENT=300.0`, `ADMIN_TELEGRAM_IDS=8283177982,6850811217`,
 `CORS_ORIGINS=https://ваш-домен.onrender.com`, `WEBAPP_URL=https://ваш-домен.onrender.com/`.
 Если `BOT_TOKEN` не задан, проверка подписки внутри Web App пропускается и polling не стартует.
 

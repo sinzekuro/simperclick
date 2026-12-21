@@ -19,11 +19,6 @@ class UserOut(BaseModel):
     created_at: datetime
 
 
-class TopUpRequest(BaseModel):
-    telegram_id: int
-    amount: float = Field(default=10.0, gt=0, le=1000)
-
-
 class BuyRequest(BaseModel):
     telegram_id: int
     country_code: str
