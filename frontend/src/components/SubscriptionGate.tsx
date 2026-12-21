@@ -18,7 +18,7 @@ export default function SubscriptionGate({
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-tg-bg px-6">
       <div className="w-full max-w-sm rounded-3xl border border-tg-border bg-tg-secondary p-6 text-center">
-        <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-tg-accent text-3xl text-white shadow-lg">
+        <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl border border-[#22D3EE]/25 bg-[#22D3EE]/12 text-3xl text-[#22D3EE] shadow-[0_0_30px_rgba(34,211,238,0.18)]">
           ✈
         </div>
         <h1 className="mt-5 text-xl font-extrabold text-tg-text">{t(lang, "appName")}</h1>
@@ -28,7 +28,7 @@ export default function SubscriptionGate({
         <button
           type="button"
           onClick={onOpen}
-          className="mt-6 w-full rounded-xl bg-tg-accent py-3.5 text-sm font-bold text-white active:scale-[0.99]"
+          className="mt-6 w-full rounded-xl bg-gradient-to-r from-[#22D3EE] to-[#14B8A6] py-3.5 text-sm font-bold text-[#03211d] shadow-[0_10px_30px_rgba(34,211,238,0.16)] active:scale-[0.99]"
         >
           {t(lang, "subscribeButton")}
         </button>

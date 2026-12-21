@@ -52,7 +52,7 @@ export default function CountryPicker({
               onClick={() => onChange(country.code)}
               className={`flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-2 text-sm ${
                 selected
-                  ? "border-tg-accent bg-tg-accent font-bold text-white"
+                  ? "border-[#22D3EE] bg-[#22D3EE] font-bold text-[#04211d]"
                   : "border-tg-border bg-tg-secondary text-tg-text"
               }`}
             >

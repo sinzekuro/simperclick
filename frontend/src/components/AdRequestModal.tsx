@@ -67,7 +67,7 @@ export default function AdRequestModal({
           type="button"
           disabled={busy || contact.trim().length < 2 || message.trim().length < 3}
           onClick={() => onSubmit(contact.trim(), message.trim())}
-          className="mt-3 w-full rounded-xl bg-tg-accent py-3.5 text-sm font-bold text-white disabled:opacity-50 active:scale-[0.99]"
+          className="mt-3 w-full rounded-xl bg-gradient-to-r from-[#22D3EE] to-[#14B8A6] py-3.5 text-sm font-bold text-[#03211d] shadow-[0_10px_30px_rgba(34,211,238,0.16)] disabled:opacity-50 active:scale-[0.99]"
         >
           {busy ? t(lang, "adSending") : t(lang, "adSend")}
         </button>

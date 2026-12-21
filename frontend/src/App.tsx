@@ -513,7 +513,7 @@ export default function App() {
                     type="button"
                     disabled={!profile || busy || !selectedService}
                     onClick={handleBuy}
-                    className="w-full rounded-xl bg-tg-accent py-4 text-base font-bold text-white disabled:opacity-50"
+                    className="w-full rounded-xl bg-gradient-to-r from-[#22D3EE] to-[#14B8A6] py-4 text-base font-bold text-[#03211d] shadow-[0_10px_30px_rgba(34,211,238,0.16)] disabled:opacity-50"
                   >
                     {busy
                       ? "..."
@@ -536,7 +536,7 @@ export default function App() {
           <div className="space-y-4">
             {orders.length === 0 ? (
               <div className="flex flex-col items-center px-6 py-20 text-center">
-                <div className="flex h-16 w-16 items-center justify-center rounded-full bg-tg-secondary text-3xl text-tg-hint">
+                <div className="flex h-16 w-16 items-center justify-center rounded-full border border-white/5 bg-[#161618] text-3xl text-cyan-400">
                   ◷
                 </div>
                 <p className="mt-6 text-lg font-bold text-tg-text">{t(lang, "noOrders")}</p>

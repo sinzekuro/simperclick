@@ -29,7 +29,7 @@ export default function TopUpModal({ open, onClose, onTopUp, busy, lang }: TopUp
           type="button"
           disabled={busy}
           onClick={() => onTopUp(10)}
-          className="mt-5 w-full rounded-xl bg-tg-accent px-4 py-4 text-base font-bold text-white disabled:opacity-50 active:scale-[0.99]"
+          className="mt-5 w-full rounded-xl bg-gradient-to-r from-[#22D3EE] to-[#14B8A6] px-4 py-4 text-base font-bold text-[#03211d] shadow-[0_10px_30px_rgba(34,211,238,0.16)] disabled:opacity-50 active:scale-[0.99]"
         >
           {t(lang, "testTopUp")}
         </button>

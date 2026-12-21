@@ -14,6 +14,35 @@ interface ProfileScreenProps {
   onAdRequest: () => void;
 }
 
+function Segmented<T extends string>({
+  value,
+  options,
+  onChange,
+}: {
+  value: T;
+  options: Array<{ value: T; label: string }>;
+  onChange: (value: T) => void;
+}) {
+  return (
+    <div className="flex rounded-xl border border-white/5 bg-[#0c0c0e] p-1">
+      {options.map((option) => (
+        <button
+          key={option.value}
+          type="button"
+          onClick={() => onChange(option.value)}
+          className={`rounded-lg px-3 py-1.5 text-xs font-bold transition ${
+            option.value === value
+              ? "bg-white text-[#09090B]"
+              : "text-white/40 hover:text-white/70"
+          }`}
+        >
+          {option.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 export default function ProfileScreen({
   user,
   profile,
@@ -28,111 +57,103 @@ export default function ProfileScreen({
 }: ProfileScreenProps) {
   const name = profile?.first_name || user.first_name || "User";
   const initial = name.trim().charAt(0).toUpperCase() || "U";
+  const username = user.username || profile?.username || "user";
 
   return (
-    <div className="space-y-5">
-      <div className="relative overflow-hidden rounded-3xl border border-tg-border bg-tg-secondary p-5 text-center">
-        <div
-          className="absolute inset-0 opacity-30"
-          style={{
-            background: "radial-gradient(circle at 50% 0%, rgba(255,107,0,0.45), transparent 60%)",
+    <div className="space-y-4">
+      {/* Карточка профиля: картинка profile_card.png поверх тёмно-бирюзового градиента */}
+      <div className="relative overflow-hidden rounded-2xl border border-white/5 bg-[#161618] p-6 text-center">
+        <div className="absolute inset-0 bg-gradient-to-br from-[#0B191E] via-[#161618] to-[#09090B]" />
+        <img
+          src="/profile_card.png"
+          alt=""
+          onError={(event) => {
+            event.currentTarget.style.display = "none";
           }}
+          className="absolute inset-0 h-full w-full object-cover opacity-70"
         />
+
         <div className="relative">
-          <div className="mx-auto flex h-20 w-20 items-center justify-center rounded-full bg-tg-accent text-3xl font-extrabold text-white shadow-lg">
+          <div className="mx-auto flex h-20 w-20 items-center justify-center rounded-full border border-white/10 bg-[#0c0c0e]/80 text-3xl font-bold text-white">
             {initial}
           </div>
-          <p className="mt-3 text-base font-bold text-tg-text">@{user.username || "user"}</p>
-          <p className="text-xs text-tg-hint">{name}</p>
+          <p className="mt-3 text-base font-bold text-white">@{username}</p>
+          <p className="text-xs text-white/40">{name}</p>
         </div>
       </div>
 
+      {/* Статистика */}
       <div className="grid grid-cols-2 gap-3">
-        <div className="rounded-2xl bg-tg-secondary p-4 text-center">
-          <p className="text-xs text-tg-hint">{t(lang, "totalOrders")}</p>
-          <p className="mt-1 text-2xl font-extrabold text-tg-text">{totalOrders}</p>
+        <div className="rounded-2xl border border-white/5 bg-[#161618] p-4 text-center">
+          <p className="text-xs text-white/40">{t(lang, "totalOrders")}</p>
+          <p className="mt-1 text-2xl font-extrabold text-white">{totalOrders}</p>
         </div>
-        <div className="rounded-2xl bg-tg-secondary p-4 text-center">
-          <p className="text-xs text-tg-hint">{t(lang, "activeLabel")}</p>
-          <p className="mt-1 text-2xl font-extrabold text-tg-accent">{activeOrders}</p>
+        <div className="rounded-2xl border border-white/5 bg-[#161618] p-4 text-center">
+          <p className="text-xs text-white/40">{t(lang, "activeLabel")}</p>
+          <p className="mt-1 text-2xl font-extrabold text-cyan-400">{activeOrders}</p>
         </div>
       </div>
 
       <button
         type="button"
         onClick={onTopUp}
-        className="w-full rounded-xl bg-tg-accent py-3.5 text-sm font-bold text-white active:scale-[0.99]"
+        className="w-full rounded-xl bg-gradient-to-r from-[#06B6D4] to-[#14B8A6] py-3.5 text-sm font-bold text-[#04211D] active:scale-[0.99]"
       >
         {t(lang, "topUp")} · {formatPrice(profile?.balance ?? 0, currency)}
       </button>
 
+      {/* Настройки */}
       <div>
-        <h2 className="mb-2 px-1 text-sm font-bold text-tg-text">{t(lang, "settings")}</h2>
+        <h2 className="mb-2 px-1 text-sm font-bold text-white">{t(lang, "settings")}</h2>
         <div className="space-y-2">
-          <div className="rounded-2xl bg-tg-secondary p-4">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm font-bold text-tg-text">{t(lang, "currency")}</p>
-                <p className="text-xs text-tg-hint">{t(lang, "currencyHint")}</p>
-              </div>
-              <div className="flex rounded-xl bg-tg-bg p-1">
-                {(["RUB", "USD"] as Currency[]).map((item) => (
-                  <button
-                    key={item}
-                    type="button"
-                    onClick={() => onCurrencyChange(item)}
-                    className={`rounded-lg px-3 py-1.5 text-xs font-bold ${
-                      currency === item ? "bg-tg-accent text-white" : "text-tg-hint"
-                    }`}
-                  >
-                    {item === "RUB" ? "₽" : "$"}
-                  </button>
-                ))}
-              </div>
-            </div>
-          </div>
-
-          <div className="rounded-2xl bg-tg-secondary p-4">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm font-bold text-tg-text">{t(lang, "language")}</p>
-                <p className="text-xs text-tg-hint">Русский / English</p>
-              </div>
-              <div className="flex rounded-xl bg-tg-bg p-1">
-                {(["RU", "EN"] as Lang[]).map((item) => (
-                  <button
-                    key={item}
-                    type="button"
-                    onClick={() => onLangChange(item)}
-                    className={`rounded-lg px-3 py-1.5 text-xs font-bold ${
-                      lang === item ? "bg-tg-accent text-white" : "text-tg-hint"
-                    }`}
-                  >
-                    {item}
-                  </button>
-                ))}
-              </div>
-            </div>
-          </div>
-
-          <div className="flex items-center justify-between rounded-2xl bg-tg-secondary p-4">
+          <div className="flex items-center justify-between rounded-2xl border border-white/5 bg-[#161618] p-4">
             <div>
-              <p className="text-sm font-bold text-tg-text">{t(lang, "api")}</p>
-              <p className="text-xs text-tg-hint">{t(lang, "apiHint")}</p>
+              <p className="text-sm font-bold text-white">{t(lang, "currency")}</p>
+              <p className="text-xs text-white/40">{t(lang, "currencyHint")}</p>
             </div>
-            <span className="text-lg text-tg-hint">›</span>
+            <Segmented
+              value={currency}
+              onChange={onCurrencyChange}
+              options={[
+                { value: "RUB" as Currency, label: "₽" },
+                { value: "USD" as Currency, label: "$" },
+              ]}
+            />
+          </div>
+
+          <div className="flex items-center justify-between rounded-2xl border border-white/5 bg-[#161618] p-4">
+            <div>
+              <p className="text-sm font-bold text-white">{t(lang, "language")}</p>
+              <p className="text-xs text-white/40">Русский / English</p>
+            </div>
+            <Segmented
+              value={lang}
+              onChange={onLangChange}
+              options={[
+                { value: "RU" as Lang, label: "RU" },
+                { value: "EN" as Lang, label: "EN" },
+              ]}
+            />
+          </div>
+
+          <div className="flex items-center justify-between rounded-2xl border border-white/5 bg-[#161618] p-4">
+            <div>
+              <p className="text-sm font-bold text-white">{t(lang, "api")}</p>
+              <p className="text-xs text-white/40">{t(lang, "apiHint")}</p>
+            </div>
+            <span className="text-lg text-white/25">›</span>
           </div>
 
           <button
             type="button"
             onClick={onAdRequest}
-            className="flex w-full items-center justify-between rounded-2xl bg-tg-secondary p-4 text-left active:scale-[0.99]"
+            className="flex w-full items-center justify-between rounded-2xl border border-white/5 bg-[#161618] p-4 text-left active:scale-[0.99]"
           >
             <div>
-              <p className="text-sm font-bold text-tg-accent">{t(lang, "adButton")}</p>
-              <p className="text-xs text-tg-hint">{t(lang, "adHint")}</p>
+              <p className="text-sm font-bold text-cyan-400">{t(lang, "adButton")}</p>
+              <p className="text-xs text-white/40">{t(lang, "adHint")}</p>
             </div>
-            <span className="text-lg text-tg-accent">›</span>
+            <span className="text-lg text-cyan-400/70">›</span>
           </button>
         </div>
       </div>
