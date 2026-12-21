@@ -46,7 +46,7 @@ export default function Header({
           <img
             src="/logo-text.png"
             alt="SPC | SimPerClick"
-            className="h-7 w-auto object-contain mix-blend-screen"
+            className="h-11 w-auto origin-left scale-125 object-contain mix-blend-screen sm:h-12"
           />
         </div>
 
