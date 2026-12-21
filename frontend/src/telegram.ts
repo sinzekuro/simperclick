@@ -24,6 +24,7 @@ export interface TelegramWebApp {
   showAlert(message: string, callback?: () => void): void;
   showToast?(message: string): void;
   openLink?(url: string): void;
+  openTelegramLink?(url: string): void;
   initDataUnsafe?: {
     user?: {
       id: number;

@@ -449,7 +449,7 @@ export default function App() {
 
         {tab === "home" && (
           <div className="space-y-4">
-            <PromoBanner />
+            <PromoBanner onOpenProfile={() => setTab("profile")} />
 
             <div className="flex gap-2 border-b border-tg-border">
               {(["number", "mail"] as ContentType[]).map((item) => (
