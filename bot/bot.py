@@ -30,12 +30,22 @@ bot = Bot(token=BOT_TOKEN)
 dp = Dispatcher()
 
 
-async def is_subscribed(user_id: int) -> bool:
+async def subscription_state(user_id: int) -> tuple[bool, str]:
     try:
         member = await bot.get_chat_member(chat_id=CHANNEL_USERNAME, user_id=user_id)
     except TelegramAPIError:
-        return False
-    return member.status in SUBSCRIBED_STATUSES
+        return (
+            False,
+            "Не удалось проверить подписку. Убедитесь, что бот добавлен администратором в канал @simperclick.",
+        )
+    if member.status in SUBSCRIBED_STATUSES:
+        return True, ""
+    return False, "Вы ещё не подписаны на канал @simperclick"
+
+
+async def is_subscribed(user_id: int) -> bool:
+    subscribed, _ = await subscription_state(user_id)
+    return subscribed
 
 
 def cabinet_keyboard() -> ReplyKeyboardMarkup:
@@ -136,11 +146,12 @@ async def command_webapp(message: Message) -> None:
 
 @dp.callback_query(F.data == "check_sub")
 async def check_subscription(callback: CallbackQuery) -> None:
-    await callback.answer()
-    if await is_subscribed(callback.from_user.id):
+    subscribed, reason = await subscription_state(callback.from_user.id)
+    if subscribed:
+        await callback.answer("Подписка подтверждена")
         await send_menu(callback.from_user.id)
         return
-    await callback.answer("Вы ещё не подписаны на канал @simperclick", show_alert=True)
+    await callback.answer(reason, show_alert=True)
 
 
 @dp.callback_query(F.data == "policy")
