@@ -190,6 +190,19 @@ ngrok http 8000
 
 ## Деплой
 
+### Render (готовый вариант)
+
+Репозиторий содержит `requirements.txt`, `Procfile` и `runtime.txt` в корне, а также
+собранную папку `frontend/dist`, поэтому Render запускает приложение без сборки Node:
+
+- **Build Command:** `pip install -r requirements.txt`
+- **Start Command:** `python -m uvicorn app.main:app --app-dir backend --host 0.0.0.0 --port $PORT`
+- **Python Version:** `3.12.8` (берётся из `runtime.txt`)
+
+В Environment Variables Render задайте `BOT_TOKEN`, `CHANNEL_USERNAME=@simperclick`,
+`CORS_ORIGINS=https://ваш-домен.onrender.com`, `WEBAPP_URL=https://ваш-домен.onrender.com/`.
+Если `BOT_TOKEN` не задан, проверка подписки внутри Web App пропускается.
+
 ### Docker Compose
 
 ```bash
