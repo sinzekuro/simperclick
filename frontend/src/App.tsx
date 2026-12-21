@@ -20,10 +20,8 @@ import {
   hapticImpact,
   hapticNotification,
   inTelegram,
-  initBrowserTheme,
   openLink,
   showToast,
-  toggleBrowserTheme,
   type TelegramWebApp,
 } from "./telegram";
 import type {
@@ -45,7 +43,6 @@ export default function App() {
   const toastTimerRef = useRef<number | null>(null);
 
   const [isTelegram] = useState(() => inTelegram());
-  const [dark, setDark] = useState(() => initBrowserTheme());
   const [lang, setLang] = useState<Lang>(() =>
     localStorage.getItem("sms-app-lang") === "EN" ? "EN" : "RU"
   );
@@ -409,8 +406,6 @@ export default function App() {
     setCurrency(next);
   };
 
-  const handleThemeToggle = () => setDark(toggleBrowserTheme(dark));
-
   if (subscription === null) {
     return <div className="min-h-screen bg-tg-bg" />;
   }
@@ -430,16 +425,12 @@ export default function App() {
   return (
     <div className="min-h-screen bg-tg-bg">
       <Header
-        lang={lang}
         currency={currency}
         balanceUsd={profile?.balance ?? 0}
         onTopUp={() => setTopUpOpen(true)}
         showBack={tab !== "home"}
         onBack={() => switchTab("home")}
         showBalance={tab !== "orders"}
-        isTelegram={isTelegram}
-        dark={dark}
-        onThemeToggle={handleThemeToggle}
       />
 
       <main
@@ -458,12 +449,6 @@ export default function App() {
 
         {tab === "home" && (
           <div className="space-y-4">
-            {!isTelegram && (
-              <div className="rounded-xl bg-tg-secondary px-3 py-2 text-xs text-tg-hint">
-                {t(lang, "devMode")}
-              </div>
-            )}
-
             <PromoBanner lang={lang} />
 
             <div className="flex gap-2 border-b border-tg-border">

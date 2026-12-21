@@ -1,16 +1,12 @@
-import { formatPrice, t, type Currency, type Lang } from "../i18n";
+import { formatPrice, type Currency } from "../i18n";
 
 interface HeaderProps {
-  lang: Lang;
   currency: Currency;
   balanceUsd: number;
   onTopUp: () => void;
   showBack: boolean;
   onBack: () => void;
   showBalance: boolean;
-  isTelegram: boolean;
-  dark: boolean;
-  onThemeToggle: () => void;
 }
 
 function WalletIcon() {
@@ -23,16 +19,12 @@ function WalletIcon() {
 }
 
 export default function Header({
-  lang,
   currency,
   balanceUsd,
   onTopUp,
   showBack,
   onBack,
   showBalance,
-  isTelegram,
-  dark,
-  onThemeToggle,
 }: HeaderProps) {
   return (
     <header className="sticky top-0 z-20 bg-tg-bg">
@@ -51,9 +43,11 @@ export default function Header({
               ←
             </button>
           )}
-          <h1 className="truncate text-xl font-extrabold tracking-tight text-tg-text">
-            {t(lang, "appName")}
-          </h1>
+          <img
+            src="/logo-text.png"
+            alt="SPC | SimPerClick"
+            className="h-7 w-auto object-contain mix-blend-screen"
+          />
         </div>
 
         <div className="flex shrink-0 items-center gap-2">
@@ -65,16 +59,6 @@ export default function Header({
             >
               <WalletIcon />
               {formatPrice(balanceUsd, currency)}
-            </button>
-          )}
-          {!isTelegram && (
-            <button
-              type="button"
-              onClick={onThemeToggle}
-              aria-label="Toggle theme"
-              className="flex h-9 w-9 items-center justify-center rounded-xl bg-tg-secondary text-base"
-            >
-              {dark ? "☀️" : "🌙"}
             </button>
           )}
         </div>
