@@ -20,7 +20,7 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 load_dotenv(PROJECT_ROOT / ".env")
 
 BOT_TOKEN = os.getenv("BOT_TOKEN", "")
-WEBAPP_URL = os.getenv("WEBAPP_URL", "https://example.com/")
+WEBAPP_URL = os.getenv("WEBAPP_URL", "https://simperclick.onrender.com/")
 CHANNEL_USERNAME = os.getenv("CHANNEL_USERNAME", "@simperclick")
 CHANNEL_URL = f"https://t.me/{CHANNEL_USERNAME.strip().lstrip('@')}"
 

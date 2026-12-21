@@ -207,7 +207,12 @@ ngrok http 8000
 В Environment Variables Render задайте `BOT_TOKEN`, `CHANNEL_USERNAME=@simperclick`,
 `ADMIN_TELEGRAM_IDS=8283177982,6850811217`,
 `CORS_ORIGINS=https://ваш-домен.onrender.com`, `WEBAPP_URL=https://ваш-домен.onrender.com/`.
-Если `BOT_TOKEN` не задан, проверка подписки внутри Web App пропускается.
+Если `BOT_TOKEN` не задан, проверка подписки внутри Web App пропускается и polling не стартует.
+
+При непустом `BOT_TOKEN` бот запускается в том же процессе, что и FastAPI: в `lifespan`
+вызывается `delete_webhook(drop_pending_updates=True)`, затем `dp.start_polling(bot)`
+в фоновой asyncio-задаче. При остановке сервера задача отменяется, сессия бота закрывается.
+Отдельно запускать `python bot/bot.py` на Render не нужно.
 
 ### Docker Compose
 
