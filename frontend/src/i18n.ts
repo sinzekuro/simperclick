@@ -161,9 +161,17 @@ export function t(lang: Lang, key: StringKey): string {
 }
 
 export function formatPrice(usd: number, currency: Currency): string {
-  if (currency === "USD") return `$${Number(usd || 0).toFixed(2)}`;
-  const value = Number(usd || 0) * RUB_RATE;
-  return `${value.toLocaleString("ru-RU", {
+  const value = Number(usd || 0);
+  // Retail prices are rounded to 4 decimals by the backend (e.g. $0.0392 after
+  // the 300% markup), so keep up to 4 digits instead of silently showing $0.04
+  // while charging $0.0392. RUB conversion uses the same exact USD amount.
+  if (currency === "USD") {
+    return `$${value.toLocaleString("en-US", {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 4,
+    })}`;
+  }
+  return `${(value * RUB_RATE).toLocaleString("ru-RU", {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   })} ₽`;

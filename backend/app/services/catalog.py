@@ -1,6 +1,6 @@
+from ..config import settings
 from ..schemas import CatalogOut, CountryOut, ServiceOut
-
-MARKUP = 1.30
+from .sms_provider import retail_price
 
 COUNTRIES = [
     {"code": "us", "name": "США", "flag": "🇺🇸", "prefix": "+1", "price_factor": 1.0, "availability": 1.0},
@@ -11,7 +11,8 @@ COUNTRIES = [
 ]
 
 # HeroSMS service codes from handler_api.php. Base prices are the provider's
-# starting prices in USD; the final price is base_price * country factor * MARKUP.
+# starting prices in USD; the final price is base_price * country factor * markup,
+# where markup = 1 + PRICE_MARKUP_PERCENT / 100 (4.0 by default).
 SERVICES = [
     {"code": "full", "name": "Полная аренда", "icon": "📱", "base_price": 0.8551, "available": 12},
     {"code": "go", "name": "Google, YouTube, Gmail", "icon": "🔍", "base_price": 0.0098, "available": 58},
@@ -59,7 +60,7 @@ def find_service(code: str) -> dict | None:
 
 
 def price_for(country: dict, service: dict) -> float:
-    return round(service["base_price"] * country["price_factor"] * MARKUP, 4)
+    return retail_price(service["base_price"] * country["price_factor"])
 
 
 def get_price(country_code: str, service_code: str) -> float | None:
@@ -96,4 +97,8 @@ def get_catalog(country_code: str | None = None) -> CatalogOut:
                 )
             )
 
-    return CatalogOut(countries=countries, services=services, markup=MARKUP)
+    return CatalogOut(
+        countries=countries,
+        services=services,
+        markup=settings.price_markup_multiplier,
+    )

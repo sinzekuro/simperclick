@@ -71,6 +71,7 @@
 ```env
 DATABASE_URL=sqlite+aiosqlite:///./sms_app.db
 INITIAL_BALANCE=10.0
+PRICE_MARKUP_PERCENT=300.0
 ACTIVATION_TTL_SECONDS=1200
 FRONTEND_DIST_DIR=frontend/dist
 
@@ -93,6 +94,7 @@ CORS_ORIGINS=*
 | --- | --- |
 | `DATABASE_URL` | SQLite-база, создаётся автоматически |
 | `INITIAL_BALANCE` | Стартовый баланс, `$10` |
+| `PRICE_MARKUP_PERCENT` | Наценка на закупочную цену; `300.0` → множитель `4.0` |
 | `ACTIVATION_TTL_SECONDS` | Время жизни номера, 20 минут |
 | `FRONTEND_DIST_DIR` | Папка со сборкой фронтенда |
 | `SMS_API_KEY` | Ключ агрегатора; пусто → Mock |

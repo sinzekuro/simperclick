@@ -1,3 +1,4 @@
+import json
 import random
 import time
 import uuid
@@ -10,6 +11,14 @@ from ..config import settings
 
 class ProviderError(Exception):
     pass
+
+
+def retail_price(base_price: float) -> float:
+    """Convert any wholesale provider price into the retail price shown to users.
+
+    markup = 1 + PRICE_MARKUP_PERCENT / 100 (4.0 at the default 300%).
+    """
+    return round(float(base_price) * settings.price_markup_multiplier, 4)
 
 
 @dataclass
@@ -53,6 +62,54 @@ class SmsProviderService:
         prefix = prefixes.get(country.lower(), "+1")
         first = random.choice("23456789")
         return prefix + first + "".join(random.choice("0123456789") for _ in range(9))
+
+    async def get_prices(
+        self, country: str | None = None, service: str | None = None
+    ) -> dict[str, dict[str, float]]:
+        """Fetch real wholesale prices (`getPrices`) and return RETAIL prices.
+
+        HeroSMS / SMS-Activate answer with
+        {"<country>": {"<service>": {"price": <wholesale>, "count": <n>}, ...}, ...}.
+        Every wholesale price is converted with retail_price(), i.e. multiplied by
+        1 + PRICE_MARKUP_PERCENT / 100, so the result can be displayed and charged
+        as-is. Mock mode has no real prices and returns an empty mapping.
+        """
+        if self.mock_mode:
+            return {}
+
+        params: dict = {"api_key": self.api_key, "action": "getPrices"}
+        if country:
+            params["country"] = country.upper()
+        if service:
+            params["service"] = service.lower()
+
+        try:
+            response = await self._request(params)
+        except httpx.HTTPError as exc:
+            raise ProviderError(f"сетевая ошибка: {exc}") from exc
+
+        try:
+            raw = json.loads(response)
+        except ValueError as exc:
+            raise ProviderError(response or "пустой ответ провайдера") from exc
+        if not isinstance(raw, dict):
+            raise ProviderError("неожиданный формат ответа getPrices")
+
+        result: dict[str, dict[str, float]] = {}
+        for country_code, services in raw.items():
+            if not isinstance(services, dict):
+                continue
+            prices: dict[str, float] = {}
+            for service_code, info in services.items():
+                base = info.get("price") if isinstance(info, dict) else info
+                try:
+                    wholesale = float(base)
+                except (TypeError, ValueError):
+                    continue
+                prices[str(service_code).lower()] = retail_price(wholesale)
+            if prices:
+                result[str(country_code).lower()] = prices
+        return result
 
     async def get_number(self, country: str, service: str) -> ProviderNumber:
         if self.mock_mode:

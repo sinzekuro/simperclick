@@ -15,6 +15,7 @@ class Settings(BaseSettings):
     app_title: str = "Virtual SMS Telegram Mini App"
     database_url: str = f"sqlite+aiosqlite:///{BASE_DIR / 'sms_app.db'}"
     initial_balance: float = 10.0
+    price_markup_percent: float = 300.0
     activation_ttl_seconds: int = 20 * 60
     frontend_dist_dir: str = str(BASE_DIR.parent / "frontend" / "dist")
 
@@ -27,6 +28,11 @@ class Settings(BaseSettings):
     admin_telegram_ids: str = "8283177982,6850811217"
 
     cors_origins: str = "*"
+
+    @property
+    def price_markup_multiplier(self) -> float:
+        """Retail multiplier: 300% markup -> 1 + 300/100 = 4.0."""
+        return round(1.0 + (self.price_markup_percent / 100.0), 6)
 
     @property
     def admin_id_list(self) -> list[int]:

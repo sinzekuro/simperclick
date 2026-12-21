@@ -56,7 +56,7 @@ export default function App() {
   const [catalog, setCatalog] = useState<Catalog>({
     countries: [],
     services: [],
-    markup: 1.3,
+    markup: 4.0,
   });
   const [country, setCountry] = useState("us");
   const [service, setService] = useState("");

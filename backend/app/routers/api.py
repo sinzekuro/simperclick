@@ -100,6 +100,8 @@ async def buy(payload: BuyRequest, session: AsyncSession = Depends(get_session))
     if user is None:
         raise HTTPException(status_code=404, detail="Профиль не найден. Сначала вызовите /api/auth")
 
+    # get_price returns the retail price (base * country factor * markup),
+    # so the user is charged exactly the amount shown in the catalog.
     price = get_price(payload.country_code, payload.service_code)
     if price is None:
         raise HTTPException(status_code=400, detail="Неизвестная страна или сервис")
