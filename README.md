@@ -1,4 +1,4 @@
-# SimHub — Telegram Mini App
+# SPC | SimPerClick — Telegram Mini App
 
 Полнофункциональный Web App для аренды виртуальных номеров и приёма SMS, который
 открывается внутри Telegram через кнопку меню бота или inline-кнопку.
@@ -148,14 +148,14 @@ python bot/bot.py
 и «Я подписался — проверить». После успеха — «🖥 Кабинет», «💬 Поддержка»,
 «Политика конфиденциальности», «Пользовательское соглашение».
 
-## Интерфейс SimHub
+## Интерфейс SPC | SimPerClick
 
 - Главная: промо-баннер, вкладки «Номер / Почта», поиск сервиса, выбор страны,
   карточки сервисов, нативная `MainButton` «Купить за …».
 - Заказы: пустое состояние с кнопкой «Выбрать номер →», таймер 20 минут, крупный
   номер и код, кнопки «Запросить еще код» и «Отменить (возврат)».
 - Профиль: аватар, статистика, переключатели ₽/USD (курс 83,46) и RU/EN, пополнение.
-- «Реклама в SimHub»: форма заявки на баннер (контакт и описание). Заявка сохраняется
+- «Реклама в SPC | SimPerClick»: форма заявки на баннер (контакт и описание). Заявка сохраняется
   в БД и уходит в Telegram админам из `ADMIN_TELEGRAM_IDS` через Bot API.
 - `ready()` + `expand()`, нативные цвета Telegram, `HapticFeedback`,
   `showToast`, `BackButton`, уведомление `success` при приходе кода.
@@ -234,7 +234,7 @@ pip install -r backend/requirements.txt
 
 ```ini
 [Unit]
-Description=SimHub Telegram Mini App
+Description=SPC | SimPerClick Telegram Mini App
 After=network.target
 
 [Service]

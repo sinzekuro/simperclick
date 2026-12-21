@@ -23,7 +23,7 @@ export default function TopUpModal({ open, onClose, onTopUp, busy, lang }: TopUp
       >
         <div className="mx-auto mb-4 h-1 w-10 rounded-full bg-tg-hint opacity-40" />
         <h2 className="text-lg font-extrabold">{t(lang, "topUpTitle")}</h2>
-        <p className="mt-1 text-sm text-tg-hint">SimHub · Demo</p>
+        <p className="mt-1 text-sm text-tg-hint">SPC | SimPerClick · Demo</p>
 
         <button
           type="button"

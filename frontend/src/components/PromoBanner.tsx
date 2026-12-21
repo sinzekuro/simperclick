@@ -25,7 +25,7 @@ function SimCard() {
       <rect x="74" y="48" width="14" height="26" rx="3" fill="#1d1d1d" stroke="#ff6b00" strokeWidth="1.5" />
       <path d="M38 86h44M38 96h30" stroke="#ff6b00" strokeWidth="3" strokeLinecap="round" opacity="0.8" />
       <text x="34" y="42" fill="#ff6b00" fontSize="9" fontWeight="700" letterSpacing="1">
-        SimHub
+        SPC
       </text>
     </svg>
   );
@@ -53,7 +53,7 @@ export default function PromoBanner({ lang }: { lang: Lang }) {
         <SimCard />
         <div className="min-w-0">
           <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-orange-400">
-            SimHub
+            SPC | SimPerClick
           </p>
           <p className="mt-2 text-xl font-extrabold leading-tight text-white">{text}</p>
         </div>

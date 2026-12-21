@@ -4,7 +4,7 @@ export type Currency = "RUB" | "USD";
 export const RUB_RATE = 83.46;
 
 const ru = {
-  appName: "SimHub",
+  appName: "SPC | SimPerClick",
   searchService: "Найти сервис",
   country: "Страна",
   numberTab: "Номер",
@@ -65,10 +65,10 @@ const ru = {
   privacy: "Политика конфиденциальности",
   terms: "Пользовательское соглашение",
   welcome:
-    "Добро пожаловать в SimHub — виртуальные номера для получения SMS.",
+    "Добро пожаловать в SPC | SimPerClick — виртуальные номера для получения SMS.",
   openCabinet: "Открыть кабинет",
   channelRequired: "Для использования бота подпишитесь на канал @simperclick",
-  adButton: "Реклама в SimHub",
+  adButton: "Реклама в SPC | SimPerClick",
   adHint: "Разместите баннер — обсудим цену в личке",
   adTitle: "Заявка на рекламу",
   adContact: "Контакт в Telegram",
@@ -82,7 +82,7 @@ const ru = {
 } as const;
 
 const en: Record<keyof typeof ru, string> = {
-  appName: "SimHub",
+  appName: "SPC | SimPerClick",
   searchService: "Search service",
   country: "Country",
   numberTab: "Number",
@@ -142,10 +142,10 @@ const en: Record<keyof typeof ru, string> = {
   support: "Support",
   privacy: "Privacy policy",
   terms: "Terms of use",
-  welcome: "Welcome to SimHub — virtual numbers for receiving SMS.",
+  welcome: "Welcome to SPC | SimPerClick — virtual numbers for receiving SMS.",
   openCabinet: "Open cabinet",
   channelRequired: "Subscribe to @simperclick to use this bot",
-  adButton: "Advertise on SimHub",
+  adButton: "Advertise on SPC | SimPerClick",
   adHint: "Place a banner — we will discuss the price in chat",
   adTitle: "Advertising request",
   adContact: "Telegram contact",

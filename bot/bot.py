@@ -95,7 +95,7 @@ def subscription_keyboard() -> InlineKeyboardMarkup:
 async def send_menu(user_id: int) -> None:
     await bot.send_message(
         user_id,
-        "Добро пожаловать в SimHub — виртуальные номера для получения SMS.\n\n"
+        "Добро пожаловать в SPC | SimPerClick — виртуальные номера для получения SMS.\n\n"
         "• Номера из разных стран мира\n"
         "• Быстрое получение SMS-кодов\n"
         "• Удобное пополнение баланса\n"
