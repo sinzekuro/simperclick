@@ -22,6 +22,7 @@ BOT_TOKEN = os.getenv("BOT_TOKEN", "")
 WEBAPP_URL = os.getenv("WEBAPP_URL", "https://simperclick.onrender.com/")
 CHANNEL_USERNAME = os.getenv("CHANNEL_USERNAME", "@simperclick")
 CHANNEL_URL = f"https://t.me/{CHANNEL_USERNAME.strip().lstrip('@')}"
+SUPPORT_URL = os.getenv("SUPPORT_URL", "https://t.me/maniaceveryday")
 WELCOME_PHOTO = Path(__file__).resolve().parent / "welcome.png"
 WELCOME_CAPTION = (
     "Добро пожаловать в SPC | SimPerClick — виртуальные номера для получения SMS.\n\n"
@@ -76,7 +77,7 @@ def main_menu_keyboard() -> InlineKeyboardMarkup:
     )
     support_button = InlineKeyboardButton.model_construct(
         text="Поддержка",
-        url=CHANNEL_URL,
+        url=SUPPORT_URL,
         icon_custom_emoji_id="5465171688876416140",
     )
     return InlineKeyboardMarkup(
