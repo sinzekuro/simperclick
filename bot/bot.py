@@ -7,6 +7,7 @@ from aiogram.exceptions import TelegramAPIError
 from aiogram.filters import Command, CommandStart
 from aiogram.types import (
     CallbackQuery,
+    FSInputFile,
     InlineKeyboardButton,
     InlineKeyboardMarkup,
     Message,
@@ -21,6 +22,24 @@ BOT_TOKEN = os.getenv("BOT_TOKEN", "")
 WEBAPP_URL = os.getenv("WEBAPP_URL", "https://simperclick.onrender.com/")
 CHANNEL_USERNAME = os.getenv("CHANNEL_USERNAME", "@simperclick")
 CHANNEL_URL = f"https://t.me/{CHANNEL_USERNAME.strip().lstrip('@')}"
+WELCOME_PHOTO = Path(__file__).resolve().parent / "welcome.png"
+WELCOME_CAPTION = (
+    "Добро пожаловать в SPC | SimPerClick — виртуальные номера для получения SMS.\n\n"
+    "• Номера из разных стран мира\n"
+    "• Быстрое получение SMS-кодов\n"
+    "• Удобное пополнение баланса\n"
+    "• Доступ 24/7"
+)
+POLICY_TEXT = (
+    "Политика конфиденциальности\n\n"
+    "Бот хранит только Telegram ID, имя и историю активаций для работы сервиса. "
+    "Данные не передаются третьим лицам, кроме поставщика номеров."
+)
+TERMS_TEXT = (
+    "Пользовательское соглашение\n\n"
+    "Номера предоставляются временно, средства возвращаются при отмене до получения SMS. "
+    "Сервис предоставляется как есть."
+)
 
 SUBSCRIBED_STATUSES = {"member", "administrator", "creator", "restricted"}
 
@@ -86,6 +105,31 @@ keyboard = main_menu_keyboard()
 print(keyboard.model_dump(exclude_none=True))
 
 
+def back_to_menu_keyboard() -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(
+        inline_keyboard=[
+            [
+                InlineKeyboardButton(
+                    text="← Назад в меню",
+                    callback_data="back_to_menu",
+                )
+            ]
+        ]
+    )
+
+
+async def edit_in_place(
+    callback: CallbackQuery, text: str, keyboard: InlineKeyboardMarkup
+) -> None:
+    message = callback.message
+    if isinstance(message, Message):
+        if message.photo:
+            await message.edit_caption(caption=text, reply_markup=keyboard)
+        else:
+            await message.edit_text(text=text, reply_markup=keyboard)
+    await callback.answer()
+
+
 def subscription_keyboard() -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(
         inline_keyboard=[
@@ -101,15 +145,16 @@ def subscription_keyboard() -> InlineKeyboardMarkup:
 
 
 async def send_menu(user_id: int) -> None:
-    await bot.send_message(
-        user_id,
-        "Добро пожаловать в SPC | SimPerClick — виртуальные номера для получения SMS.\n\n"
-        "• Номера из разных стран мира\n"
-        "• Быстрое получение SMS-кодов\n"
-        "• Удобное пополнение баланса\n"
-        "• Доступ 24/7",
-        reply_markup=main_menu_keyboard(),
-    )
+    # One message: banner + welcome caption + inline keyboard.
+    if WELCOME_PHOTO.is_file():
+        await bot.send_photo(
+            chat_id=user_id,
+            photo=FSInputFile(WELCOME_PHOTO),
+            caption=WELCOME_CAPTION,
+            reply_markup=main_menu_keyboard(),
+        )
+        return
+    await bot.send_message(user_id, WELCOME_CAPTION, reply_markup=main_menu_keyboard())
 
 
 async def require_subscription(message: Message) -> bool:
@@ -149,23 +194,17 @@ async def check_subscription(callback: CallbackQuery) -> None:
 
 @dp.callback_query(F.data == "policy")
 async def show_policy(callback: CallbackQuery) -> None:
-    await callback.answer()
-    await bot.send_message(
-        callback.from_user.id,
-        "Политика конфиденциальности: бот хранит только Telegram ID, имя и историю "
-        "активаций для работы сервиса. Данные не передаются третьим лицам, кроме "
-        "поставщика номеров.",
-    )
+    await edit_in_place(callback, POLICY_TEXT, back_to_menu_keyboard())
 
 
 @dp.callback_query(F.data == "terms")
 async def show_terms(callback: CallbackQuery) -> None:
-    await callback.answer()
-    await bot.send_message(
-        callback.from_user.id,
-        "Пользовательское соглашение: номера предоставляются временно, средства "
-        "возвращаются при отмене до получения SMS. Сервис предоставляется как есть.",
-    )
+    await edit_in_place(callback, TERMS_TEXT, back_to_menu_keyboard())
+
+
+@dp.callback_query(F.data == "back_to_menu")
+async def back_to_menu(callback: CallbackQuery) -> None:
+    await edit_in_place(callback, WELCOME_CAPTION, main_menu_keyboard())
 
 
 async def main() -> None:

@@ -62,22 +62,21 @@ export default function ProfileScreen({
   return (
     <div className="space-y-4">
       {/* Карточка профиля: /profile-bg.png поверх тёмно-бирюзового градиента */}
-      <div className="relative overflow-hidden rounded-2xl border border-cyan-500/20 bg-[#161618] p-6 text-center">
-        <div className="absolute inset-0 bg-gradient-to-br from-[#0B191E] via-[#161618] to-[#09090B]" />
+      <div className="relative overflow-hidden rounded-2xl border border-cyan-500/20 bg-gradient-to-br from-[#0B191E] via-[#161618] to-[#09090B] p-6 text-center">
         <img
           src="/profile-bg.png"
           alt=""
           onError={(event) => {
             event.currentTarget.style.display = "none";
           }}
-          className="absolute inset-0 h-full w-full object-cover opacity-70"
+          className="absolute inset-0 h-full w-full object-cover object-bottom"
         />
 
         <div className="relative">
-          <div className="mx-auto flex h-20 w-20 items-center justify-center rounded-full border border-white/10 bg-[#0c0c0e]/80 text-3xl font-bold text-white">
+          <div className="mx-auto flex h-20 w-20 items-center justify-center rounded-full border border-cyan-400/30 bg-[#0c0c0e]/80 text-3xl font-bold text-white shadow-lg">
             {initial}
           </div>
-          <p className="mt-3 text-base font-bold text-white">@{username}</p>
+          <p className="mt-3 text-lg font-bold text-white drop-shadow-md">@{username}</p>
           <p className="text-xs text-white/40">{name}</p>
         </div>
       </div>
@@ -157,6 +156,8 @@ export default function ProfileScreen({
           </button>
         </div>
       </div>
+
+      <p className="pt-2 text-center text-xs text-cyan-200/60">@r3ntnums_bot</p>
     </div>
   );
 }

@@ -539,7 +539,7 @@ export default function App() {
                 <div className="flex h-16 w-16 items-center justify-center rounded-full border border-white/5 bg-[#161618] text-3xl text-cyan-400">
                   ◷
                 </div>
-                <p className="mt-6 text-lg font-bold text-tg-text">{t(lang, "noOrders")}</p>
+                <p className="mt-6 text-lg font-bold text-white">{t(lang, "noOrders")}</p>
                 <button
                   type="button"
                   onClick={() => switchTab("home")}
