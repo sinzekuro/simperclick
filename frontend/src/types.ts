@@ -58,6 +58,15 @@ export interface SubscriptionStatus {
   mock: boolean;
 }
 
+export interface AdRequestResponse {
+  id: number;
+  telegram_id: number;
+  contact: string;
+  message: string;
+  created_at: string;
+  notified: boolean;
+}
+
 export interface OkResponse {
   ok: boolean;
   message: string;

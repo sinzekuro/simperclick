@@ -1,4 +1,5 @@
 from datetime import timedelta
+import html
 
 import httpx
 from fastapi import APIRouter, Depends, HTTPException
@@ -7,8 +8,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..config import settings
 from ..database import get_session
-from ..models import Order, User, utcnow
+from ..models import AdRequest, Order, User, utcnow
 from ..schemas import (
+    AdRequestIn,
+    AdRequestOut,
     AuthRequest,
     BuyRequest,
     CatalogOut,
@@ -224,3 +227,52 @@ async def topup(payload: TopUpRequest, session: AsyncSession = Depends(get_sessi
     await session.commit()
     await session.refresh(user)
     return user
+
+
+@router.post("/ad-request", response_model=AdRequestOut)
+async def create_ad_request(
+    payload: AdRequestIn, session: AsyncSession = Depends(get_session)
+) -> AdRequestOut:
+    user = await session.get(User, payload.telegram_id)
+    item = AdRequest(
+        telegram_id=payload.telegram_id,
+        username=user.username if user else None,
+        contact=payload.contact.strip(),
+        message=payload.message.strip(),
+        created_at=utcnow(),
+    )
+    session.add(item)
+    await session.commit()
+    await session.refresh(item)
+
+    notified = False
+    if settings.bot_token:
+        username = f"@{item.username}" if item.username else "не указан"
+        text = (
+            "📢 Новая заявка на баннерную рекламу\n\n"
+            f"Заявка №{item.id}\n"
+            f"Telegram ID: {item.telegram_id}\n"
+            f"Username: {html.escape(username)}\n"
+            f"Контакт: {html.escape(item.contact)}\n"
+            f"Сообщение: {html.escape(item.message)}"
+        )
+        async with httpx.AsyncClient(timeout=10.0) as client:
+            for admin_id in settings.admin_id_list:
+                try:
+                    response = await client.post(
+                        f"https://api.telegram.org/bot{settings.bot_token}/sendMessage",
+                        json={
+                            "chat_id": admin_id,
+                            "text": text,
+                            "parse_mode": "HTML",
+                            "disable_web_page_preview": True,
+                        },
+                    )
+                    if response.status_code == 200:
+                        notified = True
+                except httpx.HTTPError:
+                    continue
+
+    result = AdRequestOut.model_validate(item)
+    result.notified = notified
+    return result

@@ -24,8 +24,17 @@ class Settings(BaseSettings):
 
     bot_token: str = ""
     channel_username: str = "@simperclick"
+    admin_telegram_ids: str = "8283177982,6850811217"
 
     cors_origins: str = "*"
+
+    @property
+    def admin_id_list(self) -> list[int]:
+        return [
+            int(value.strip())
+            for value in self.admin_telegram_ids.split(",")
+            if value.strip().isdigit()
+        ]
 
     @property
     def channel_url(self) -> str:

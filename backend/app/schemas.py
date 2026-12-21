@@ -70,6 +70,23 @@ class OrderOut(BaseModel):
     refunded: float = 0.0
 
 
+class AdRequestIn(BaseModel):
+    telegram_id: int
+    contact: str = Field(min_length=2, max_length=255)
+    message: str = Field(min_length=3, max_length=2000)
+
+
+class AdRequestOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    telegram_id: int
+    contact: str
+    message: str
+    created_at: datetime
+    notified: bool = False
+
+
 class OkOut(BaseModel):
     ok: bool = True
     message: str = ""

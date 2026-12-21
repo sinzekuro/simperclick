@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import AdRequestModal from "./components/AdRequestModal";
 import BottomNav from "./components/BottomNav";
 import CountryPicker from "./components/CountryPicker";
 import Header from "./components/Header";
@@ -68,6 +69,8 @@ export default function App() {
   const [busy, setBusy] = useState(false);
   const [busyOrderId, setBusyOrderId] = useState<number | null>(null);
   const [topUpOpen, setTopUpOpen] = useState(false);
+  const [adOpen, setAdOpen] = useState(false);
+  const [adBusy, setAdBusy] = useState(false);
   const [toast, setToast] = useState({ message: "", error: false });
   const [now, setNow] = useState(Date.now());
   const [bootError, setBootError] = useState("");
@@ -276,15 +279,16 @@ export default function App() {
 
     const handler = () => {
       hapticImpact(webAppRef.current, "light");
-      if (topUpOpen) setTopUpOpen(false);
+      if (adOpen) setAdOpen(false);
+      else if (topUpOpen) setTopUpOpen(false);
       else if (tab !== "home") setTab("home");
     };
 
-    if (!gateActive && (topUpOpen || tab !== "home")) button.show();
+    if (!gateActive && (adOpen || topUpOpen || tab !== "home")) button.show();
     else button.hide();
     button.onClick(handler);
     return () => button.offClick(handler);
-  }, [tab, topUpOpen, gateActive]);
+  }, [tab, topUpOpen, adOpen, gateActive]);
 
   const handleCopy = useCallback(
     async (text: string, label: string) => {
@@ -366,6 +370,25 @@ export default function App() {
       }
     },
     [user.id, notify]
+  );
+
+  const handleAdRequest = useCallback(
+    async (contact: string, message: string) => {
+      setAdBusy(true);
+      hapticImpact(webAppRef.current, "medium");
+      try {
+        await api.sendAdRequest(user.id, contact, message);
+        setAdOpen(false);
+        hapticNotification(webAppRef.current, "success");
+        notify(t(lang, "adSuccess"));
+      } catch (error) {
+        hapticNotification(webAppRef.current, "error");
+        notify(error instanceof Error ? error.message : t(lang, "adError"), true);
+      } finally {
+        setAdBusy(false);
+      }
+    },
+    [user.id, lang, notify]
   );
 
   const switchTab = useCallback(
@@ -570,6 +593,10 @@ export default function App() {
             totalOrders={orders.length}
             activeOrders={activeCount}
             onTopUp={() => setTopUpOpen(true)}
+            onAdRequest={() => {
+              hapticImpact(webAppRef.current, "light");
+              setAdOpen(true);
+            }}
           />
         )}
       </main>
@@ -587,6 +614,14 @@ export default function App() {
         onTopUp={handleTopUp}
         busy={busy}
         lang={lang}
+      />
+      <AdRequestModal
+        open={adOpen}
+        lang={lang}
+        initialContact={user.username ? `@${user.username}` : `ID ${user.id}`}
+        busy={adBusy}
+        onClose={() => setAdOpen(false)}
+        onSubmit={handleAdRequest}
       />
       <Toast message={toast.message} error={toast.error} />
     </div>

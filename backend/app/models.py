@@ -42,3 +42,14 @@ class Order(Base):
     sms_received_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
 
     user: Mapped[User] = relationship(back_populates="orders")
+
+
+class AdRequest(Base):
+    __tablename__ = "ad_requests"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    telegram_id: Mapped[int] = mapped_column(Integer, index=True)
+    username: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    contact: Mapped[str] = mapped_column(String(255))
+    message: Mapped[str] = mapped_column(String(2000))
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, index=True)

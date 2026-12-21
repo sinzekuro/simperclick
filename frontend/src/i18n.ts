@@ -68,6 +68,17 @@ const ru = {
     "Добро пожаловать в SimHub — виртуальные номера для получения SMS.",
   openCabinet: "Открыть кабинет",
   channelRequired: "Для использования бота подпишитесь на канал @simperclick",
+  adButton: "Реклама в SimHub",
+  adHint: "Разместите баннер — обсудим цену в личке",
+  adTitle: "Заявка на рекламу",
+  adContact: "Контакт в Telegram",
+  adContactPlaceholder: "@username",
+  adMessage: "Что хотите рекламировать?",
+  adMessagePlaceholder: "Опишите проект, формат баннера и сроки",
+  adSend: "Отправить заявку",
+  adSending: "Отправляем...",
+  adSuccess: "Заявка отправлена. Мы свяжемся с вами",
+  adError: "Не удалось отправить заявку",
 } as const;
 
 const en: Record<keyof typeof ru, string> = {
@@ -134,6 +145,17 @@ const en: Record<keyof typeof ru, string> = {
   welcome: "Welcome to SimHub — virtual numbers for receiving SMS.",
   openCabinet: "Open cabinet",
   channelRequired: "Subscribe to @simperclick to use this bot",
+  adButton: "Advertise on SimHub",
+  adHint: "Place a banner — we will discuss the price in chat",
+  adTitle: "Advertising request",
+  adContact: "Telegram contact",
+  adContactPlaceholder: "@username",
+  adMessage: "What do you want to advertise?",
+  adMessagePlaceholder: "Describe your project, banner format and timeline",
+  adSend: "Send request",
+  adSending: "Sending...",
+  adSuccess: "Request sent. We will contact you",
+  adError: "Failed to send request",
 };
 
 export type StringKey = keyof typeof ru;

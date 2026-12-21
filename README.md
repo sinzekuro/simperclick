@@ -81,6 +81,7 @@ SMS_MOCK_DELAY=8
 BOT_TOKEN=
 CHANNEL_USERNAME=@simperclick
 WEBAPP_URL=https://sms.example.com/
+ADMIN_TELEGRAM_IDS=8283177982,6850811217
 
 VITE_API_URL=/api
 VITE_BACKEND_URL=http://localhost:8000
@@ -100,6 +101,7 @@ CORS_ORIGINS=*
 | `BOT_TOKEN` | Токен бота: и для бота, и для проверки подписки в API |
 | `CHANNEL_USERNAME` | Канал обязательной подписки |
 | `WEBAPP_URL` | HTTPS-адрес Mini App для `WebAppInfo` и BotFather |
+| `ADMIN_TELEGRAM_IDS` | Админы, которым приходят заявки на рекламу |
 | `VITE_API_URL` | Базовый путь API (`/api`) |
 | `VITE_BACKEND_URL` | Цель прокси Vite в dev-режиме |
 | `CORS_ORIGINS` | Разрешённые origins, `*` для теста |
@@ -153,6 +155,8 @@ python bot/bot.py
 - Заказы: пустое состояние с кнопкой «Выбрать номер →», таймер 20 минут, крупный
   номер и код, кнопки «Запросить еще код» и «Отменить (возврат)».
 - Профиль: аватар, статистика, переключатели ₽/USD (курс 83,46) и RU/EN, пополнение.
+- «Реклама в SimHub»: форма заявки на баннер (контакт и описание). Заявка сохраняется
+  в БД и уходит в Telegram админам из `ADMIN_TELEGRAM_IDS` через Bot API.
 - `ready()` + `expand()`, нативные цвета Telegram, `HapticFeedback`,
   `showToast`, `BackButton`, уведомление `success` при приходе кода.
 - Pollинг `/api/check-sms/{order_id}` каждые 3 секунды; Mock присылает код через 8 секунд.
@@ -187,6 +191,7 @@ ngrok http 8000
 | `POST` | `/api/cancel/{order_id}` | Отмена и возврат |
 | `POST` | `/api/resend/{order_id}` | Повтор кода |
 | `POST` | `/api/topup` | Тестовое пополнение +$10 |
+| `POST` | `/api/ad-request` | Заявка на баннерную рекламу + уведомление админам |
 
 ## Деплой
 
@@ -200,6 +205,7 @@ ngrok http 8000
 - **Python Version:** `3.12.8` (берётся из `runtime.txt`)
 
 В Environment Variables Render задайте `BOT_TOKEN`, `CHANNEL_USERNAME=@simperclick`,
+`ADMIN_TELEGRAM_IDS=8283177982,6850811217`,
 `CORS_ORIGINS=https://ваш-домен.onrender.com`, `WEBAPP_URL=https://ваш-домен.onrender.com/`.
 Если `BOT_TOKEN` не задан, проверка подписки внутри Web App пропускается.
 

@@ -1,4 +1,5 @@
 import type {
+  AdRequestResponse,
   Catalog,
   OkResponse,
   Order,
@@ -70,6 +71,20 @@ export const api = {
 
   resend: (orderId: number): Promise<OkResponse> =>
     request<OkResponse>(`/resend/${orderId}`, { method: "POST" }),
+
+  sendAdRequest: (
+    telegramId: number,
+    contact: string,
+    message: string
+  ): Promise<AdRequestResponse> =>
+    request<AdRequestResponse>("/ad-request", {
+      method: "POST",
+      body: JSON.stringify({
+        telegram_id: telegramId,
+        contact,
+        message,
+      }),
+    }),
 
   topup: (telegramId: number, amount: number): Promise<User> =>
     request<User>("/topup", {

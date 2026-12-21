@@ -11,6 +11,7 @@ interface ProfileScreenProps {
   totalOrders: number;
   activeOrders: number;
   onTopUp: () => void;
+  onAdRequest: () => void;
 }
 
 export default function ProfileScreen({
@@ -23,6 +24,7 @@ export default function ProfileScreen({
   totalOrders,
   activeOrders,
   onTopUp,
+  onAdRequest,
 }: ProfileScreenProps) {
   const name = profile?.first_name || user.first_name || "User";
   const initial = name.trim().charAt(0).toUpperCase() || "U";
@@ -120,6 +122,18 @@ export default function ProfileScreen({
             </div>
             <span className="text-lg text-tg-hint">›</span>
           </div>
+
+          <button
+            type="button"
+            onClick={onAdRequest}
+            className="flex w-full items-center justify-between rounded-2xl bg-tg-secondary p-4 text-left active:scale-[0.99]"
+          >
+            <div>
+              <p className="text-sm font-bold text-tg-accent">{t(lang, "adButton")}</p>
+              <p className="text-xs text-tg-hint">{t(lang, "adHint")}</p>
+            </div>
+            <span className="text-lg text-tg-accent">›</span>
+          </button>
         </div>
       </div>
     </div>
