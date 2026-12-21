@@ -67,11 +67,19 @@ def main_menu() -> InlineKeyboardMarkup:
         inline_keyboard=[
             [
                 InlineKeyboardButton(
-                    text="🖥 Кабинет",
+                    text="Кабинет",
                     web_app=WebAppInfo(url=WEBAPP_URL),
+                    icon_custom_emoji_id="5465213874045199656",
+                    style="primary",
                 )
             ],
-            [InlineKeyboardButton(text="💬 Поддержка", url=CHANNEL_URL)],
+            [
+                InlineKeyboardButton(
+                    text="Поддержка",
+                    url=CHANNEL_URL,
+                    icon_custom_emoji_id="5465171688876416140",
+                )
+            ],
             [
                 InlineKeyboardButton(
                     text="Политика конфиденциальности",
