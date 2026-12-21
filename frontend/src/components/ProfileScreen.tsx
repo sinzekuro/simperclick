@@ -135,14 +135,6 @@ export default function ProfileScreen({
             />
           </div>
 
-          <div className="flex items-center justify-between rounded-2xl border border-white/5 bg-[#161618] p-4">
-            <div>
-              <p className="text-sm font-bold text-white">{t(lang, "api")}</p>
-              <p className="text-xs text-white/40">{t(lang, "apiHint")}</p>
-            </div>
-            <span className="text-lg text-white/25">›</span>
-          </div>
-
           <button
             type="button"
             onClick={onAdRequest}
