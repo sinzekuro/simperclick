@@ -1,0 +1,156 @@
+export type Lang = "RU" | "EN";
+export type Currency = "RUB" | "USD";
+
+export const RUB_RATE = 83.46;
+
+const ru = {
+  appName: "SimHub",
+  searchService: "Найти сервис",
+  country: "Страна",
+  numberTab: "Номер",
+  mailTab: "Почта",
+  from: "от",
+  buyFor: "Купить за",
+  homeTab: "Главная",
+  ordersTab: "Заказы",
+  profileTab: "Профиль",
+  noOrders: "Пока нет заказов",
+  chooseNumber: "Выбрать номер",
+  activeLabel: "Активных",
+  totalOrders: "Заказов",
+  settings: "Настройки",
+  currency: "Валюта",
+  currencyHint: "1 USD = 83,46 ₽ · списание в USD",
+  language: "Язык",
+  api: "API",
+  apiHint: "Ключ и документация",
+  topUp: "+ Пополнить",
+  topUpTitle: "Пополнить баланс",
+  testTopUp: "Тестовое пополнение +$10",
+  close: "Закрыть",
+  waitingSms: "Ожидаем SMS от сервиса...",
+  codeReceived: "Код получен",
+  phoneCopy: "Номер телефона · нажмите, чтобы скопировать",
+  codeCopy: "Код подтверждения · нажмите, чтобы скопировать",
+  resend: "Запросить еще код",
+  cancel: "Отменить (возврат)",
+  subscriptionTitle: "Подпишитесь на канал",
+  subscriptionText:
+    "Доступ к аренде виртуальных номеров открыт после подписки на официальный канал @simperclick.",
+  subscribeButton: "Подписаться на канал",
+  checkSubscription: "Я подписался — проверить",
+  checking: "Проверяем...",
+  devMode: "Режим разработчика: DevUser, покупка через обычную кнопку.",
+  mailSoon: "Раздел «Почта» скоро появится",
+  promo1: "Прием SMS на временные номера",
+  promo2: "Быстрый возврат средств",
+  balance: "Баланс",
+  refund: "Возврат {amount} на баланс выполнен",
+  orderClosed: "Активация закрыта, код не поступил.",
+  completed: "Завершён",
+  expired: "Истёк",
+  cancelled: "Отменён",
+  loading: "Загрузка цен...",
+  serviceNotFound: "Сервис не найден",
+  countryNotFound: "Страна не найдена",
+  refresh: "Обновить",
+  available: "номеров доступно",
+  perActivation: "за активацию",
+  countriesCount: "стран",
+  purchaseHint: "Средства списываются сразу. При отмене до получения кода деньги возвращаются.",
+  bought: "Номер куплен. Ожидайте SMS",
+  codeArrived: "Код получен: {code}",
+  copied: "{label} скопирован",
+  support: "Поддержка",
+  privacy: "Политика конфиденциальности",
+  terms: "Пользовательское соглашение",
+  welcome:
+    "Добро пожаловать в SimHub — виртуальные номера для получения SMS.",
+  openCabinet: "Открыть кабинет",
+  channelRequired: "Для использования бота подпишитесь на канал @simperclick",
+} as const;
+
+const en: Record<keyof typeof ru, string> = {
+  appName: "SimHub",
+  searchService: "Search service",
+  country: "Country",
+  numberTab: "Number",
+  mailTab: "Mail",
+  from: "from",
+  buyFor: "Buy for",
+  homeTab: "Home",
+  ordersTab: "Orders",
+  profileTab: "Profile",
+  noOrders: "No orders yet",
+  chooseNumber: "Choose a number",
+  activeLabel: "Active",
+  totalOrders: "Orders",
+  settings: "Settings",
+  currency: "Currency",
+  currencyHint: "1 USD = 83.46 RUB · charged in USD",
+  language: "Language",
+  api: "API",
+  apiHint: "Key and documentation",
+  topUp: "+ Top up",
+  topUpTitle: "Top up balance",
+  testTopUp: "Test top up +$10",
+  close: "Close",
+  waitingSms: "Waiting for SMS...",
+  codeReceived: "Code received",
+  phoneCopy: "Phone number · tap to copy",
+  codeCopy: "Verification code · tap to copy",
+  resend: "Resend code",
+  cancel: "Cancel (refund)",
+  subscriptionTitle: "Subscribe to the channel",
+  subscriptionText:
+    "Virtual number rental becomes available after subscribing to the official @simperclick channel.",
+  subscribeButton: "Subscribe to channel",
+  checkSubscription: "I subscribed — check",
+  checking: "Checking...",
+  devMode: "Developer mode: DevUser, purchase via regular button.",
+  mailSoon: "Mail section is coming soon",
+  promo1: "Receive SMS on temporary numbers",
+  promo2: "Fast refunds",
+  balance: "Balance",
+  refund: "Refund of {amount} added to balance",
+  orderClosed: "Activation closed, no code received.",
+  completed: "Completed",
+  expired: "Expired",
+  cancelled: "Cancelled",
+  loading: "Loading prices...",
+  serviceNotFound: "Service not found",
+  countryNotFound: "Country not found",
+  refresh: "Refresh",
+  available: "numbers available",
+  perActivation: "per activation",
+  countriesCount: "countries",
+  purchaseHint: "Funds are charged immediately. Cancel before receiving the code for a refund.",
+  bought: "Number purchased. Waiting for SMS",
+  codeArrived: "Code received: {code}",
+  copied: "{label} copied",
+  support: "Support",
+  privacy: "Privacy policy",
+  terms: "Terms of use",
+  welcome: "Welcome to SimHub — virtual numbers for receiving SMS.",
+  openCabinet: "Open cabinet",
+  channelRequired: "Subscribe to @simperclick to use this bot",
+};
+
+export type StringKey = keyof typeof ru;
+
+export function t(lang: Lang, key: StringKey): string {
+  return lang === "RU" ? ru[key] : en[key];
+}
+
+export function formatPrice(usd: number, currency: Currency): string {
+  if (currency === "USD") return `$${Number(usd || 0).toFixed(2)}`;
+  const value = Number(usd || 0) * RUB_RATE;
+  return `${value.toLocaleString("ru-RU", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })} ₽`;
+}
+
+export function interpolate(template: string, values: Record<string, string>): string {
+  return template.replace(/\{(\w+)\}/g, (_, key: string) => values[key] ?? "");
+}

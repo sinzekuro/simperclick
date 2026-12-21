@@ -1,0 +1,250 @@
+# SimHub — Telegram Mini App
+
+Полнофункциональный Web App для аренды виртуальных номеров и приёма SMS, который
+открывается внутри Telegram через кнопку меню бота или inline-кнопку.
+
+- **Фронтенд:** React + TypeScript + Vite + Tailwind CSS
+- **Бэкенд:** FastAPI + SQLite (`aiosqlite`), сам раздаёт собранную статику
+- **Бот:** aiogram 3, команда `/start` с обязательной подпиской на `@simperclick`
+- **Окружение:** один корневой файл `.env`, виртуальное окружение не используется
+
+> ⚠️ `initData` не проверяется криптографически (по заданию): пользователь берётся
+> из `initDataUnsafe.user.id`. Это демо-режим.
+
+## Структура проекта
+
+```
+.
+├── .env                        # единственный файл со всеми настройками (не в git)
+├── .env.example                # шаблон без секретов
+├── backend/
+│   ├── app/
+│   │   ├── main.py             # FastAPI, CORS, раздача фронтенда
+│   │   ├── config.py           # читает корневой .env
+│   │   ├── database.py         # SQLAlchemy async + aiosqlite
+│   │   ├── models.py           # users, orders
+│   │   ├── schemas.py
+│   │   ├── routers/api.py
+│   │   └── services/
+│   │       ├── catalog.py      # страны, сервисы, цены +30%
+│   │       └── sms_provider.py # handler_api.php + Mock-режим
+│   ├── requirements.txt
+│   └── Dockerfile
+├── bot/
+│   ├── bot.py                  # aiogram 3: /start, /webapp, подписка, WebAppInfo
+│   └── requirements.txt
+├── frontend/
+│   ├── src/
+│   │   ├── components/
+│   │   │   ├── Header.tsx
+│   │   │   ├── CountryPicker.tsx
+│   │   │   ├── ServicePicker.tsx
+│   │   │   ├── OrderCard.tsx
+│   │   │   ├── BottomNav.tsx
+│   │   │   ├── PromoBanner.tsx
+│   │   │   ├── ProfileScreen.tsx
+│   │   │   ├── SubscriptionGate.tsx
+│   │   │   ├── TopUpModal.tsx
+│   │   │   └── Toast.tsx
+│   │   ├── api.ts
+│   │   ├── telegram.ts         # ready/expand, MainButton, BackButton, Haptic
+│   │   ├── i18n.ts             # RU/EN, ₽/$
+│   │   ├── format.ts
+│   │   ├── types.ts
+│   │   ├── App.tsx
+│   │   ├── main.tsx
+│   │   └── index.css
+│   ├── index.html              # telegram-web-app.js
+│   ├── package.json
+│   ├── tsconfig.json
+│   ├── vite.config.ts
+│   ├── tailwind.config.js
+│   └── postcss.config.js
+├── docker-compose.yml
+└── README.md
+```
+
+## Единственный `.env`
+
+Все переменные для бэкенда, бота и фронтенда лежат в корневом `.env`:
+
+```env
+DATABASE_URL=sqlite+aiosqlite:///./sms_app.db
+INITIAL_BALANCE=10.0
+ACTIVATION_TTL_SECONDS=1200
+FRONTEND_DIST_DIR=frontend/dist
+
+SMS_API_KEY=
+SMS_PROVIDER_BASE_URL=https://api.sms-activate.org/stubs/handler_api.php
+SMS_MOCK_DELAY=8
+
+BOT_TOKEN=
+CHANNEL_USERNAME=@simperclick
+WEBAPP_URL=https://sms.example.com/
+
+VITE_API_URL=/api
+VITE_BACKEND_URL=http://localhost:8000
+
+CORS_ORIGINS=*
+```
+
+| Переменная | Назначение |
+| --- | --- |
+| `DATABASE_URL` | SQLite-база, создаётся автоматически |
+| `INITIAL_BALANCE` | Стартовый баланс, `$10` |
+| `ACTIVATION_TTL_SECONDS` | Время жизни номера, 20 минут |
+| `FRONTEND_DIST_DIR` | Папка со сборкой фронтенда |
+| `SMS_API_KEY` | Ключ агрегатора; пусто → Mock |
+| `SMS_PROVIDER_BASE_URL` | `stubs/handler_api.php` |
+| `SMS_MOCK_DELAY` | Задержка кода в Mock, 8 секунд |
+| `BOT_TOKEN` | Токен бота: и для бота, и для проверки подписки в API |
+| `CHANNEL_USERNAME` | Канал обязательной подписки |
+| `WEBAPP_URL` | HTTPS-адрес Mini App для `WebAppInfo` и BotFather |
+| `VITE_API_URL` | Базовый путь API (`/api`) |
+| `VITE_BACKEND_URL` | Цель прокси Vite в dev-режиме |
+| `CORS_ORIGINS` | Разрешённые origins, `*` для теста |
+
+Если `BOT_TOKEN` пуст, бэкенд пропускает проверку подписки внутри Web App (для локальной
+разработки). Сам бот проверяет подписку всегда. Скопируйте `.env.example` в `.env`
+и заполните токен и URL. Файл `.env` в `.gitignore` и не попадёт в GitHub.
+
+## Локальный запуск (без venv)
+
+### 1. Зависимости и сервер
+
+```bash
+cd E:/ываававы
+pip install -r backend/requirements.txt
+python -m uvicorn app.main:app --app-dir backend --host 0.0.0.0 --port 8000
+```
+
+После сборки фронтенда этот же адрес отдаёт и интерфейс, и API:
+<http://localhost:8000/>, документация — <http://localhost:8000/docs>.
+
+### 2. Фронтенд
+
+```bash
+cd frontend
+npm install
+npm run dev        # http://localhost:5173, /api проксируется на :8000
+npm run build      # сборка в frontend/dist для бэкенда
+```
+
+В обычном браузере используется `DevUser` (`id: 999999`), проверка подписки
+пропускается, покупка доступна через обычную кнопку вместо `MainButton`.
+
+### 3. Бот
+
+```bash
+pip install -r bot/requirements.txt
+python bot/bot.py
+```
+
+Бот читает тот же корневой `.env`. `/start` сначала проверяет подписку на
+`@simperclick` через `getChatMember`. **Добавьте бота администратором в канал**,
+иначе проверка не сработает. Без подписки бот присылает кнопки «Подписаться на канал»
+и «Я подписался — проверить». После успеха — «🖥 Кабинет», «💬 Поддержка»,
+«Политика конфиденциальности», «Пользовательское соглашение».
+
+## Интерфейс SimHub
+
+- Главная: промо-баннер, вкладки «Номер / Почта», поиск сервиса, выбор страны,
+  карточки сервисов, нативная `MainButton` «Купить за …».
+- Заказы: пустое состояние с кнопкой «Выбрать номер →», таймер 20 минут, крупный
+  номер и код, кнопки «Запросить еще код» и «Отменить (возврат)».
+- Профиль: аватар, статистика, переключатели ₽/USD (курс 83,46) и RU/EN, пополнение.
+- `ready()` + `expand()`, нативные цвета Telegram, `HapticFeedback`,
+  `showToast`, `BackButton`, уведомление `success` при приходе кода.
+- Pollинг `/api/check-sms/{order_id}` каждые 3 секунды; Mock присылает код через 8 секунд.
+
+## HTTPS и BotFather
+
+Telegram принимает только HTTPS. Для теста:
+
+```bash
+cloudflared tunnel --url http://localhost:8000
+# или
+ngrok http 8000
+```
+
+Полученный `https://…` вставьте:
+
+1. в корневой `.env` → `WEBAPP_URL=https://ваш-адрес/`;
+2. в `@BotFather` → `/newapp` или `/mybots` → **Bot Settings → Menu Button**;
+3. перезапустите бота и нажмите `/start` в чате с ним.
+
+## REST API
+
+| Метод | Путь | Описание |
+| --- | --- | --- |
+| `GET` | `/api/health` | Состояние и mock-режим |
+| `GET` | `/api/subscription/{telegram_id}` | Проверка подписки |
+| `POST` | `/api/auth` | Профиль по `telegram_id` |
+| `GET` | `/api/services?country=us` | Каталог, цены +30%, остатки |
+| `POST` | `/api/buy` | Покупка номера |
+| `GET` | `/api/orders/{telegram_id}` | Заказы |
+| `GET` | `/api/check-sms/{order_id}` | Статус и код |
+| `POST` | `/api/cancel/{order_id}` | Отмена и возврат |
+| `POST` | `/api/resend/{order_id}` | Повтор кода |
+| `POST` | `/api/topup` | Тестовое пополнение +$10 |
+
+## Деплой
+
+### Docker Compose
+
+```bash
+cd frontend && npm install && npm run build && cd ..
+docker compose up -d --build
+```
+
+`docker-compose.yml` передаёт корневой `.env` в контейнер; приложение доступно на
+`http://SERVER_IP:8000`. Перед ним — reverse-proxy с TLS, тот же HTTPS-URL идёт в BotFather.
+
+### systemd (без venv)
+
+```bash
+pip install -r backend/requirements.txt
+```
+
+`/etc/systemd/system/simhub.service`:
+
+```ini
+[Unit]
+Description=SimHub Telegram Mini App
+After=network.target
+
+[Service]
+Type=simple
+User=www-data
+WorkingDirectory=/opt/simhub
+EnvironmentFile=/opt/simhub/.env
+ExecStart=/usr/bin/python3 -m uvicorn app.main:app --app-dir backend --host 127.0.0.1 --port 8000
+Restart=always
+
+[Install]
+WantedBy=multi-user.target
+```
+
+```bash
+systemctl daemon-reload
+systemctl enable --now simhub
+```
+
+nginx проксирует один домен на `127.0.0.1:8000`:
+
+```nginx
+server {
+    listen 443 ssl http2;
+    server_name sms.example.com;
+
+    ssl_certificate     /etc/letsencrypt/live/sms.example.com/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/sms.example.com/privkey.pem;
+
+    location / {
+        proxy_pass http://127.0.0.1:8000;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-Proto https;
+    }
+}
+```
