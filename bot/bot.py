@@ -9,9 +9,7 @@ from aiogram.types import (
     CallbackQuery,
     InlineKeyboardButton,
     InlineKeyboardMarkup,
-    KeyboardButton,
     Message,
-    ReplyKeyboardMarkup,
     WebAppInfo,
 )
 from dotenv import load_dotenv
@@ -48,38 +46,24 @@ async def is_subscribed(user_id: int) -> bool:
     return subscribed
 
 
-def cabinet_keyboard() -> ReplyKeyboardMarkup:
-    return ReplyKeyboardMarkup(
-        keyboard=[
-            [
-                KeyboardButton(
-                    text="🖥 Кабинет",
-                    web_app=WebAppInfo(url=WEBAPP_URL),
-                )
-            ]
-        ],
-        resize_keyboard=True,
+def main_menu_keyboard() -> InlineKeyboardMarkup:
+    # model_construct guarantees icon_custom_emoji_id / style are kept in the
+    # serialized JSON even when the installed aiogram schema does not declare them.
+    cabinet_button = InlineKeyboardButton.model_construct(
+        text="Кабинет",
+        web_app=WebAppInfo(url=WEBAPP_URL),
+        icon_custom_emoji_id="5465213874045199656",
+        style="primary",
     )
-
-
-def main_menu() -> InlineKeyboardMarkup:
+    support_button = InlineKeyboardButton.model_construct(
+        text="Поддержка",
+        url=CHANNEL_URL,
+        icon_custom_emoji_id="5465171688876416140",
+    )
     return InlineKeyboardMarkup(
         inline_keyboard=[
-            [
-                InlineKeyboardButton(
-                    text="Кабинет",
-                    web_app=WebAppInfo(url=WEBAPP_URL),
-                    icon_custom_emoji_id="5465213874045199656",
-                    style="primary",
-                )
-            ],
-            [
-                InlineKeyboardButton(
-                    text="Поддержка",
-                    url=CHANNEL_URL,
-                    icon_custom_emoji_id="5465171688876416140",
-                )
-            ],
+            [cabinet_button],
+            [support_button],
             [
                 InlineKeyboardButton(
                     text="Политика конфиденциальности",
@@ -94,6 +78,12 @@ def main_menu() -> InlineKeyboardMarkup:
             ],
         ]
     )
+
+
+# Log the final keyboard JSON at startup so we can verify custom emoji icons
+# really reach the Telegram Bot API request.
+keyboard = main_menu_keyboard()
+print(keyboard.model_dump(exclude_none=True))
 
 
 def subscription_keyboard() -> InlineKeyboardMarkup:
@@ -118,12 +108,7 @@ async def send_menu(user_id: int) -> None:
         "• Быстрое получение SMS-кодов\n"
         "• Удобное пополнение баланса\n"
         "• Доступ 24/7",
-        reply_markup=cabinet_keyboard(),
-    )
-    await bot.send_message(
-        user_id,
-        "Дополнительные разделы:",
-        reply_markup=main_menu(),
+        reply_markup=main_menu_keyboard(),
     )
 
 
@@ -149,7 +134,7 @@ async def command_start(message: Message) -> None:
 async def command_webapp(message: Message) -> None:
     if not await require_subscription(message):
         return
-    await message.answer("Открыть панель:", reply_markup=main_menu())
+    await message.answer("Открыть панель:", reply_markup=main_menu_keyboard())
 
 
 @dp.callback_query(F.data == "check_sub")
@@ -185,7 +170,7 @@ async def show_terms(callback: CallbackQuery) -> None:
 
 async def main() -> None:
     if not BOT_TOKEN:
-        raise RuntimeError("Укажите BOT_TOKEN в bot/.env")
+        raise RuntimeError("Укажите BOT_TOKEN в .env в корне проекта")
     if not WEBAPP_URL.startswith("https://"):
         raise RuntimeError("WEBAPP_URL должен быть HTTPS-адресом")
     await dp.start_polling(bot)
