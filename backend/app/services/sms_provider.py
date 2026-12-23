@@ -5,6 +5,7 @@ No mock/stub simulation: every request goes to the real provider endpoint.
 
 import json
 import logging
+import re
 from dataclasses import dataclass
 
 import httpx
@@ -12,6 +13,36 @@ import httpx
 from ..config import settings
 
 logger = logging.getLogger(__name__)
+
+# Hard blacklist of countries unavailable in this service.
+# HeroSMS country IDs: "0" = Russia, "1" = Ukraine. Also block any code or
+# name variants (case-insensitive) coming from getCountries / getPrices / buy.
+EXCLUDED_COUNTRY_IDS = frozenset({"0", "1"})
+EXCLUDED_COUNTRY_CODES = frozenset({
+    "ru", "rus", "rf", "russia", "russian", "россия", "российская", "российская федерация",
+    "ua", "ukr", "ukraine", "украина",
+})
+EXCLUDED_COUNTRY_FRAGMENTS = ("russia", "ukraine", "росси", "украин")
+EXCLUDED_COUNTRY_MESSAGE = "Номера этой страны недоступны в сервисе"
+
+
+def is_excluded_country(value: object) -> bool:
+    """True for Russian/Ukrainian IDs, codes, or names in any register."""
+    if value is None:
+        return False
+    text = str(value).strip().casefold()
+    if not text:
+        return False
+    if text in EXCLUDED_COUNTRY_IDS or text in EXCLUDED_COUNTRY_CODES:
+        return True
+    if any(fragment in text for fragment in EXCLUDED_COUNTRY_FRAGMENTS):
+        return True
+    tokens = re.split(r"[^0-9a-zа-яё]+", text)
+    return any(
+        token in EXCLUDED_COUNTRY_IDS or token in EXCLUDED_COUNTRY_CODES
+        for token in tokens
+        if token
+    )
 
 # handler_api.php status codes -> clear Russian messages for the frontend.
 PROVIDER_ERROR_MESSAGES: dict[str, str] = {
@@ -75,6 +106,28 @@ class SmsProviderService:
         response.raise_for_status()
         return response.text.strip()
 
+    async def get_countries(self) -> dict[str, str]:
+        """Fetch countries (`getCountries`) with Russia/Ukraine blacklisted."""
+        params = {"api_key": self.api_key, "action": "getCountries"}
+        try:
+            response = await self._request(params)
+        except httpx.HTTPError as exc:
+            logger.warning("HeroSMS getCountries failed: %s", exc)
+            raise ProviderError("Список стран провайдера временно недоступен") from exc
+
+        try:
+            raw = json.loads(response)
+        except ValueError as exc:
+            raise provider_error(response, "Список стран провайдера временно недоступен") from exc
+        if not isinstance(raw, dict):
+            raise ProviderError("Список стран провайдера временно недоступен")
+
+        return {
+            str(country_id).lower(): str(name)
+            for country_id, name in raw.items()
+            if not is_excluded_country(country_id) and not is_excluded_country(name)
+        }
+
     async def get_prices(
         self, country: str | None = None, service: str | None = None
     ) -> dict[str, dict[str, float]]:
@@ -84,7 +137,11 @@ class SmsProviderService:
         {"<country>": {"<service>": {"price": <wholesale>, "count": <n>}, ...}, ...}.
         Every wholesale price is converted with retail_price(), i.e. multiplied by
         1 + PRICE_MARKUP_PERCENT / 100 (4.0 by default).
+        Excluded Russian/Ukrainian country IDs and codes are never returned.
         """
+        if country and is_excluded_country(country):
+            return {}
+
         params: dict = {"api_key": self.api_key, "action": "getPrices"}
         if country:
             params["country"] = country.upper()
@@ -106,6 +163,8 @@ class SmsProviderService:
 
         result: dict[str, dict[str, float]] = {}
         for country_code, services in raw.items():
+            if is_excluded_country(country_code):
+                continue
             if not isinstance(services, dict):
                 continue
             prices: dict[str, float] = {}
@@ -121,6 +180,8 @@ class SmsProviderService:
         return result
 
     async def get_number(self, country: str, service: str) -> ProviderNumber:
+        if is_excluded_country(country):
+            raise ProviderError(EXCLUDED_COUNTRY_MESSAGE)
         params = {
             "api_key": self.api_key,
             "action": "getNumber",

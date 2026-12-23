@@ -20,7 +20,12 @@ from ..schemas import (
     UserOut,
 )
 from ..services.catalog import get_catalog, get_price
-from ..services.sms_provider import ProviderError, sms_provider
+from ..services.sms_provider import (
+    EXCLUDED_COUNTRY_MESSAGE,
+    ProviderError,
+    is_excluded_country,
+    sms_provider,
+)
 
 router = APIRouter()
 
@@ -99,6 +104,10 @@ async def services(country: str | None = None) -> CatalogOut:
 
 @router.post("/buy", response_model=OrderOut)
 async def buy(payload: BuyRequest, session: AsyncSession = Depends(get_session)) -> OrderOut:
+    # Reject Russian/Ukrainian numbers before any provider call or balance debit.
+    if is_excluded_country(payload.country_code):
+        raise HTTPException(status_code=400, detail=EXCLUDED_COUNTRY_MESSAGE)
+
     user = await session.get(User, payload.telegram_id)
     if user is None:
         raise HTTPException(status_code=404, detail="Профиль не найден. Сначала вызовите /api/auth")

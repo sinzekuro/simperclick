@@ -1,6 +1,27 @@
 import { t, type Lang } from "../i18n";
 import type { Country } from "../types";
 
+// Hard blacklist of countries unavailable in this service:
+// HeroSMS IDs "0" (Russia) and "1" (Ukraine), plus code/name variants in any case.
+const EXCLUDED_IDS = new Set(["0", "1"]);
+const EXCLUDED_TOKENS = new Set([
+  "ru", "rus", "rf", "russia", "russian", "россия", "российская", "российская федерация",
+  "ua", "ukr", "ukraine", "украина",
+]);
+const EXCLUDED_FRAGMENTS = ["russia", "ukraine", "росси", "украин"];
+
+export const DEFAULT_COUNTRY = "us";
+
+export function isExcludedCountry(value: string | null | undefined): boolean {
+  if (!value) return false;
+  const text = value.trim().toLowerCase();
+  if (EXCLUDED_IDS.has(text) || EXCLUDED_TOKENS.has(text)) return true;
+  if (EXCLUDED_FRAGMENTS.some((fragment) => text.includes(fragment))) return true;
+  return text
+    .split(/[^0-9a-zа-яё]+/)
+    .some((token) => EXCLUDED_IDS.has(token) || EXCLUDED_TOKENS.has(token));
+}
+
 interface CountryPickerProps {
   countries: Country[];
   value: string;
@@ -18,8 +39,12 @@ export default function CountryPicker({
   onQueryChange,
   lang,
 }: CountryPickerProps) {
+  const allowed = countries.filter(
+    (country) =>
+      !isExcludedCountry(country.code) && !isExcludedCountry(country.name)
+  );
   const normalized = query.trim().toLowerCase();
-  const filtered = countries.filter(
+  const filtered = allowed.filter(
     (country) =>
       country.name.toLowerCase().includes(normalized) ||
       country.code.includes(normalized)
@@ -32,7 +57,7 @@ export default function CountryPicker({
           {t(lang, "country")}
         </p>
         <span className="text-[11px] text-tg-hint">
-          {countries.length} {t(lang, "countriesCount")}
+          {allowed.length} {t(lang, "countriesCount")}
         </span>
       </div>
       <input

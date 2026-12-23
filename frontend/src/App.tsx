@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import AdRequestModal from "./components/AdRequestModal";
 import BottomNav from "./components/BottomNav";
 import BuyBar from "./components/BuyBar";
-import CountryPicker from "./components/CountryPicker";
+import CountryPicker, { DEFAULT_COUNTRY, isExcludedCountry } from "./components/CountryPicker";
 import Header from "./components/Header";
 import OrderCard from "./components/OrderCard";
 import PopularServices from "./components/PopularServices";
@@ -58,7 +58,7 @@ export default function App() {
     services: [],
     markup: 4.0,
   });
-  const [country, setCountry] = useState("us");
+  const [country, setCountry] = useState(DEFAULT_COUNTRY);
   const [service, setService] = useState("");
   const [countryQuery, setCountryQuery] = useState("");
   const [serviceQuery, setServiceQuery] = useState("");
@@ -171,7 +171,15 @@ export default function App() {
       .getServices(country)
       .then((data) => {
         if (cancelled) return;
-        setCatalog(data);
+        const allowedCountries = data.countries.filter(
+          (item) => !isExcludedCountry(item.code) && !isExcludedCountry(item.name)
+        );
+        const fallback = allowedCountries[0]?.code;
+        if (!allowedCountries.some((item) => item.code === country) && fallback) {
+          setCountry(fallback);
+          return;
+        }
+        setCatalog({ ...data, countries: allowedCountries });
         setLoadingCatalog(false);
       })
       .catch((error: unknown) => {
@@ -233,6 +241,7 @@ export default function App() {
   }, [activeKey, lang, notify]);
 
   const handleBuy = useCallback(async () => {
+    if (isExcludedCountry(country)) return;
     if (!profile) return;
     setBusy(true);
     hapticImpact(webAppRef.current, "medium");

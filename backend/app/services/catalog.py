@@ -1,6 +1,6 @@
 from ..config import settings
 from ..schemas import CatalogOut, CountryOut, ServiceOut
-from .sms_provider import retail_price
+from .sms_provider import is_excluded_country, retail_price
 
 COUNTRIES = [
     {"code": "us", "name": "США", "flag": "🇺🇸", "prefix": "+1", "price_factor": 1.0, "availability": 1.0},
@@ -43,9 +43,21 @@ SERVICES = [
 ]
 
 
+# Only allowed countries are exposed in the catalog. The static list above
+# already excludes Russia/Ukraine; this also guards against dynamic additions.
+ALLOWED_COUNTRIES = [
+    country
+    for country in COUNTRIES
+    if not is_excluded_country(country["code"])
+    and not is_excluded_country(country["name"])
+]
+
+
 def find_country(code: str) -> dict | None:
     normalized = code.strip().lower()
-    for country in COUNTRIES:
+    if is_excluded_country(normalized):
+        return None
+    for country in ALLOWED_COUNTRIES:
         if country["code"] == normalized:
             return country
     return None
@@ -79,12 +91,12 @@ def get_catalog(country_code: str | None = None) -> CatalogOut:
             flag=country["flag"],
             prefix=country["prefix"],
         )
-        for country in COUNTRIES
+        for country in ALLOWED_COUNTRIES
     ]
 
     services: list[ServiceOut] = []
     for service in SERVICES:
-        for country in COUNTRIES:
+        for country in ALLOWED_COUNTRIES:
             if country_code and country["code"] != country_code.lower():
                 continue
             services.append(
