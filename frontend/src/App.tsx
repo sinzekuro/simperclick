@@ -3,6 +3,7 @@ import AdRequestModal from "./components/AdRequestModal";
 import BottomNav from "./components/BottomNav";
 import BuyBar from "./components/BuyBar";
 import CountryPicker, { DEFAULT_COUNTRY, isExcludedCountry } from "./components/CountryPicker";
+import DocumentLinks from "./components/DocumentLinks";
 import Header from "./components/Header";
 import OrderCard from "./components/OrderCard";
 import PopularServices from "./components/PopularServices";
@@ -503,6 +504,10 @@ export default function App() {
                 {t(lang, "mailSoon")}
               </div>
             )}
+
+            <footer className="pt-4 text-center text-[11px] text-tg-hint">
+              <DocumentLinks lang={lang} />
+            </footer>
           </div>
         )}
 

@@ -1,3 +1,4 @@
+import DocumentLinks from "./DocumentLinks";
 import { formatPrice, t, type Currency, type Lang } from "../i18n";
 import type { TelegramUser, User } from "../types";
 
@@ -149,7 +150,10 @@ export default function ProfileScreen({
         </div>
       </div>
 
-      <p className="pt-2 text-center text-xs text-cyan-200/60">@r3ntnums_bot</p>
+      <div className="space-y-2 pt-3 text-center text-xs text-white/40">
+        <DocumentLinks lang={lang} />
+        <p className="text-cyan-200/60">@r3ntnums_bot</p>
+      </div>
     </div>
   );
 }

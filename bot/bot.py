@@ -31,16 +31,6 @@ WELCOME_CAPTION = (
     "• Удобное пополнение баланса\n"
     "• Доступ 24/7"
 )
-POLICY_TEXT = (
-    "Политика конфиденциальности\n\n"
-    "Бот хранит только Telegram ID, имя и историю активаций для работы сервиса. "
-    "Данные не передаются третьим лицам, кроме поставщика номеров."
-)
-TERMS_TEXT = (
-    "Пользовательское соглашение\n\n"
-    "Номера предоставляются временно, средства возвращаются при отмене до получения SMS. "
-    "Сервис предоставляется как есть."
-)
 
 SUBSCRIBED_STATUSES = {"member", "administrator", "creator", "restricted"}
 
@@ -91,13 +81,13 @@ def main_menu_keyboard() -> InlineKeyboardMarkup:
             [
                 InlineKeyboardButton(
                     text="Политика конфиденциальности",
-                    callback_data="policy",
+                    url="https://telegra.ph/Politiki-konfidencialnosti-12-24",
                 )
             ],
             [
                 InlineKeyboardButton(
                     text="Пользовательское соглашение",
-                    callback_data="terms",
+                    url="https://telegra.ph/Polzovatelskogo-soglasheniya-12-24",
                 )
             ],
         ]
@@ -108,31 +98,6 @@ def main_menu_keyboard() -> InlineKeyboardMarkup:
 # really reach the Telegram Bot API request.
 keyboard = main_menu_keyboard()
 print(keyboard.model_dump(exclude_none=True))
-
-
-def back_to_menu_keyboard() -> InlineKeyboardMarkup:
-    return InlineKeyboardMarkup(
-        inline_keyboard=[
-            [
-                InlineKeyboardButton(
-                    text="← Назад в меню",
-                    callback_data="back_to_menu",
-                )
-            ]
-        ]
-    )
-
-
-async def edit_in_place(
-    callback: CallbackQuery, text: str, keyboard: InlineKeyboardMarkup
-) -> None:
-    message = callback.message
-    if isinstance(message, Message):
-        if message.photo:
-            await message.edit_caption(caption=text, reply_markup=keyboard)
-        else:
-            await message.edit_text(text=text, reply_markup=keyboard)
-    await callback.answer()
 
 
 def subscription_keyboard() -> InlineKeyboardMarkup:
@@ -195,21 +160,6 @@ async def check_subscription(callback: CallbackQuery) -> None:
         await send_menu(callback.from_user.id)
         return
     await callback.answer(reason, show_alert=True)
-
-
-@dp.callback_query(F.data == "policy")
-async def show_policy(callback: CallbackQuery) -> None:
-    await edit_in_place(callback, POLICY_TEXT, back_to_menu_keyboard())
-
-
-@dp.callback_query(F.data == "terms")
-async def show_terms(callback: CallbackQuery) -> None:
-    await edit_in_place(callback, TERMS_TEXT, back_to_menu_keyboard())
-
-
-@dp.callback_query(F.data == "back_to_menu")
-async def back_to_menu(callback: CallbackQuery) -> None:
-    await edit_in_place(callback, WELCOME_CAPTION, main_menu_keyboard())
 
 
 async def main() -> None:
