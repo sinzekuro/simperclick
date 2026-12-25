@@ -2,17 +2,17 @@ from datetime import timedelta
 import html
 
 import httpx
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, Header, HTTPException, Request
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from ..auth import current_user
 from ..config import settings
 from ..database import get_session
 from ..models import AdRequest, Order, User, utcnow
 from ..schemas import (
     AdRequestIn,
     AdRequestOut,
-    AuthRequest,
     BuyRequest,
     CatalogOut,
     OkOut,
@@ -44,6 +44,27 @@ def serialize_order(order: Order) -> OrderOut:
     return result
 
 
+async def _ensure_user(
+    session: AsyncSession, telegram_id: int, first_name: str | None, username: str | None
+) -> User:
+    user = await session.get(User, telegram_id)
+    if user is None:
+        user = User(
+            telegram_id=telegram_id,
+            first_name=(first_name or "User")[:255],
+            username=username,
+            balance=settings.initial_balance,
+            created_at=utcnow(),
+        )
+        session.add(user)
+    else:
+        user.first_name = (first_name or "").strip()[:255] or user.first_name
+        user.username = username
+    await session.commit()
+    await session.refresh(user)
+    return user
+
+
 @router.get("/health")
 async def health() -> dict:
     return {
@@ -54,10 +75,14 @@ async def health() -> dict:
 
 
 @router.get("/subscription/{telegram_id}")
-async def subscription(telegram_id: int) -> dict:
+async def subscription(telegram_id: int, user: dict = Depends(current_user)) -> dict:
+    if int(user["id"]) != telegram_id:
+        raise HTTPException(status_code=403, detail="Доступ запрещён")
     channel_url = settings.channel_url
     if not settings.bot_token:
-        return {"subscribed": True, "channel_url": channel_url, "mock": True}
+        # Without a configured bot token there is no way to verify the channel
+        # membership; do not silently pretend the user is subscribed.
+        return {"subscribed": False, "channel_url": channel_url}
 
     try:
         async with httpx.AsyncClient(timeout=10.0) as client:
@@ -66,51 +91,51 @@ async def subscription(telegram_id: int) -> dict:
                 params={"chat_id": settings.channel_username, "user_id": telegram_id},
             )
     except httpx.HTTPError:
-        return {"subscribed": False, "channel_url": channel_url, "mock": False}
+        return {"subscribed": False, "channel_url": channel_url}
 
     if response.status_code != 200:
-        return {"subscribed": False, "channel_url": channel_url, "mock": False}
+        return {"subscribed": False, "channel_url": channel_url}
 
     data = response.json()
     status = data.get("result", {}).get("status", "")
     subscribed = status in {"member", "administrator", "creator", "restricted"}
-    return {"subscribed": subscribed, "channel_url": channel_url, "mock": False}
+    return {"subscribed": subscribed, "channel_url": channel_url}
 
 
 @router.post("/auth", response_model=UserOut)
-async def auth(payload: AuthRequest, session: AsyncSession = Depends(get_session)) -> User:
-    user = await session.get(User, payload.telegram_id)
-    if user is None:
-        user = User(
-            telegram_id=payload.telegram_id,
-            first_name=payload.first_name or "User",
-            username=payload.username,
-            balance=settings.initial_balance,
-            created_at=utcnow(),
-        )
-        session.add(user)
+async def auth(user: dict = Depends(current_user), session: AsyncSession = Depends(get_session)) -> User:
+    """Authenticate the Mini App user from VERIFIED initData (401 without it)."""
+    telegram_id = int(user["id"])
+    username = user.get("username")
+    if isinstance(username, str):
+        username = username.strip().lstrip("@")[:64] or None
     else:
-        user.first_name = payload.first_name or user.first_name
-        user.username = payload.username
-    await session.commit()
-    await session.refresh(user)
-    return user
+        username = None
+    first_name = user.get("first_name")
+    first_name = first_name if isinstance(first_name, str) else "User"
+    return await _ensure_user(session, telegram_id, first_name, username)
 
 
 @router.get("/services", response_model=CatalogOut)
-async def services(country: str | None = None) -> CatalogOut:
+async def services(country: str | None = None, user: dict = Depends(current_user)) -> CatalogOut:
     return get_catalog(country)
 
 
 @router.post("/buy", response_model=OrderOut)
-async def buy(payload: BuyRequest, session: AsyncSession = Depends(get_session)) -> OrderOut:
+async def buy(
+    payload: BuyRequest,
+    user: dict = Depends(current_user),
+    session: AsyncSession = Depends(get_session),
+) -> OrderOut:
+    if payload.telegram_id != int(user["id"]):
+        raise HTTPException(status_code=403, detail="Доступ запрещён")
     # Reject Russian/Ukrainian numbers before any provider call or balance debit.
     if is_excluded_country(payload.country_code):
         raise HTTPException(status_code=400, detail=EXCLUDED_COUNTRY_MESSAGE)
 
-    user = await session.get(User, payload.telegram_id)
-    if user is None:
-        raise HTTPException(status_code=404, detail="Профиль не найден. Сначала вызовите /api/auth")
+    db_user = await session.get(User, payload.telegram_id)
+    if db_user is None:
+        raise HTTPException(status_code=404, detail="Профиль не найден. Сначала авторизуйтесь заново")
 
     # get_price returns the retail price (base * country factor * markup),
     # so the user is charged exactly the amount shown in the catalog.
@@ -118,7 +143,7 @@ async def buy(payload: BuyRequest, session: AsyncSession = Depends(get_session))
     if price is None:
         raise HTTPException(status_code=400, detail="Неизвестная страна или сервис")
 
-    if user.balance < price:
+    if db_user.balance < price:
         raise HTTPException(status_code=400, detail="Недостаточно средств на балансе")
 
     # The provider is called BEFORE any debit: on NO_NUMBERS / NO_BALANCE / network
@@ -129,7 +154,7 @@ async def buy(payload: BuyRequest, session: AsyncSession = Depends(get_session))
         raise HTTPException(status_code=502, detail=str(exc)) from exc
 
     order = Order(
-        telegram_id=user.telegram_id,
+        telegram_id=db_user.telegram_id,
         country_code=payload.country_code.lower(),
         service_code=payload.service_code.lower(),
         phone=number.phone,
@@ -141,16 +166,22 @@ async def buy(payload: BuyRequest, session: AsyncSession = Depends(get_session))
         sms_code=None,
         sms_received_at=None,
     )
-    user.balance = round(user.balance - price, 2)
+    db_user.balance = round(db_user.balance - price, 2)
     session.add(order)
     await session.commit()
     await session.refresh(order)
-    await session.refresh(user)
+    await session.refresh(db_user)
     return serialize_order(order)
 
 
 @router.get("/orders/{telegram_id}", response_model=list[OrderOut])
-async def orders(telegram_id: int, session: AsyncSession = Depends(get_session)) -> list[OrderOut]:
+async def orders(
+    telegram_id: int,
+    user: dict = Depends(current_user),
+    session: AsyncSession = Depends(get_session),
+) -> list[OrderOut]:
+    if telegram_id != int(user["id"]):
+        raise HTTPException(status_code=403, detail="Доступ запрещён")
     result = await session.execute(
         select(Order)
         .where(Order.telegram_id == telegram_id)
@@ -160,10 +191,16 @@ async def orders(telegram_id: int, session: AsyncSession = Depends(get_session))
 
 
 @router.get("/check-sms/{order_id}", response_model=OrderOut)
-async def check_sms(order_id: int, session: AsyncSession = Depends(get_session)) -> OrderOut:
+async def check_sms(
+    order_id: int,
+    user: dict = Depends(current_user),
+    session: AsyncSession = Depends(get_session),
+) -> OrderOut:
     order = await session.get(Order, order_id)
     if order is None:
         raise HTTPException(status_code=404, detail="Заказ не найден")
+    if order.telegram_id != int(user["id"]):
+        raise HTTPException(status_code=403, detail="Доступ запрещён")
 
     if order.status != "active":
         return serialize_order(order)
@@ -192,10 +229,16 @@ async def check_sms(order_id: int, session: AsyncSession = Depends(get_session))
 
 
 @router.post("/cancel/{order_id}", response_model=OrderOut)
-async def cancel(order_id: int, session: AsyncSession = Depends(get_session)) -> OrderOut:
+async def cancel(
+    order_id: int,
+    user: dict = Depends(current_user),
+    session: AsyncSession = Depends(get_session),
+) -> OrderOut:
     order = await session.get(Order, order_id)
     if order is None:
         raise HTTPException(status_code=404, detail="Заказ не найден")
+    if order.telegram_id != int(user["id"]):
+        raise HTTPException(status_code=403, detail="Доступ запрещён")
     if order.status != "active":
         raise HTTPException(status_code=400, detail="Активация уже завершена")
 
@@ -207,9 +250,9 @@ async def cancel(order_id: int, session: AsyncSession = Depends(get_session)) ->
     refunded = 0.0
     if not order.sms_code:
         refunded = order.price
-        user = await session.get(User, order.telegram_id)
-        if user is not None:
-            user.balance = round(user.balance + refunded, 2)
+        db_user = await session.get(User, order.telegram_id)
+        if db_user is not None:
+            db_user.balance = round(db_user.balance + refunded, 2)
 
     order.status = "cancelled"
     await session.commit()
@@ -220,10 +263,16 @@ async def cancel(order_id: int, session: AsyncSession = Depends(get_session)) ->
 
 
 @router.post("/resend/{order_id}", response_model=OkOut)
-async def resend(order_id: int, session: AsyncSession = Depends(get_session)) -> OkOut:
+async def resend(
+    order_id: int,
+    user: dict = Depends(current_user),
+    session: AsyncSession = Depends(get_session),
+) -> OkOut:
     order = await session.get(Order, order_id)
     if order is None:
         raise HTTPException(status_code=404, detail="Заказ не найден")
+    if order.telegram_id != int(user["id"]):
+        raise HTTPException(status_code=403, detail="Доступ запрещён")
     if order.status != "active":
         raise HTTPException(status_code=400, detail="Активация уже завершена")
 
@@ -236,12 +285,16 @@ async def resend(order_id: int, session: AsyncSession = Depends(get_session)) ->
 
 @router.post("/ad-request", response_model=AdRequestOut)
 async def create_ad_request(
-    payload: AdRequestIn, session: AsyncSession = Depends(get_session)
+    payload: AdRequestIn,
+    user: dict = Depends(current_user),
+    session: AsyncSession = Depends(get_session),
 ) -> AdRequestOut:
-    user = await session.get(User, payload.telegram_id)
+    if payload.telegram_id != int(user["id"]):
+        raise HTTPException(status_code=403, detail="Доступ запрещён")
+    db_user = await session.get(User, payload.telegram_id)
     item = AdRequest(
         telegram_id=payload.telegram_id,
-        username=user.username if user else None,
+        username=db_user.username if db_user else None,
         contact=payload.contact.strip(),
         message=payload.message.strip(),
         created_at=utcnow(),

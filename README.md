@@ -6,10 +6,14 @@
 - **Фронтенд:** React + TypeScript + Vite + Tailwind CSS
 - **Бэкенд:** FastAPI + SQLite (`aiosqlite`), сам раздаёт собранную статику
 - **Бот:** aiogram 3, команда `/start` с обязательной подпиской на `@simperclick`
+- **Платежи:** Coinso (coinso.io) — создание счёта, вебхук с HMAC-подписью и
+  серверной перепроверкой `GET /payment/status`, пополнение из бота и Mini App
 - **Окружение:** один корневой файл `.env`, виртуальное окружение не используется
 
-> ⚠️ `initData` не проверяется криптографически (по заданию): пользователь берётся
-> из `initDataUnsafe.user.id`.
+> 🔐 **Авторизация только через Telegram.** Все запросы к `/api/*` требуют заголовок
+> `X-Telegram-Init-Data` с валидной HMAC-подписью `initData` (ключ — `BOT_TOKEN`).
+> Без подписи сервер отвечает `401 Unauthorized`. `DEV_USER` удалён — анонимного
+> или «дев-режимного» входа нет ни на сервере, ни в Mini App.
 
 ## Структура проекта
 
@@ -19,7 +23,9 @@
 ├── .env.example                # шаблон без секретов
 ├── backend/
 │   ├── app/
-│   │   ├── main.py             # FastAPI, CORS, раздача фронтенда
+│   │   ├── main.py             # FastAPI, CORS, /healthz, Coinso-эндпоинты, раздача фронтенда
+│   │   ├── auth.py             # проверка X-Telegram-Init-Data (401 без подписи), владелец ресурса
+│   │   ├── initdata.py         # HMAC-SHA256 проверка Telegram WebApp initData
 │   │   ├── config.py           # читает корневой .env
 │   │   ├── database.py         # SQLAlchemy async + aiosqlite
 │   │   ├── models.py           # users, orders
@@ -31,7 +37,7 @@
 │   ├── requirements.txt
 │   └── Dockerfile
 ├── bot/
-│   ├── bot.py                  # aiogram 3: /start, /webapp, подписка, WebAppInfo
+│   ├── bot.py                  # aiogram 3: меню, пополнение Coinso, документы, keep-alive
 │   └── requirements.txt
 ├── frontend/
 │   ├── src/
@@ -44,7 +50,8 @@
 │   │   │   ├── PromoBanner.tsx
 │   │   │   ├── ProfileScreen.tsx
 │   │   │   ├── SubscriptionGate.tsx
-│   │   │   ├── TopUpModal.tsx
+│   │   │   ├── AuthErrorScreen.tsx   # экран 401 / открытие вне Telegram
+│   │   │   ├── TopUpModal.tsx        # реальное пополнение через Coinso
 │   │   │   └── Toast.tsx
 │   │   ├── api.ts
 │   │   ├── telegram.ts         # ready/expand, MainButton, BackButton, Haptic
@@ -80,35 +87,75 @@ SMS_PROVIDER_BASE_URL=https://hero-sms.com/stubs/handler_api.php
 
 BOT_TOKEN=
 CHANNEL_USERNAME=@simperclick
+CHANNEL_URL=https://t.me/simperclick
+SUPPORT_USERNAME=untitledead
+SUPPORT_HOURS=ежедневно с 09:00 до 23:00 (МСК)
+SUPPORT_URL=https://t.me/untitledead
 WEBAPP_URL=https://sms.example.com/
+APP_URL=https://sms.example.com
+PORT=8080
+KEEP_ALIVE_INTERVAL=240
 ADMIN_TELEGRAM_IDS=8283177982,6850811217
+
+COINSO_PROJECT_ID=
+COINSO_SECRET_KEY=
+COINSO_WEBHOOK_URL=https://sms.example.com/webhook/coinso
+COINSO_API_URL=https://coinso.io/api
+COINSO_CURRENCY=RUB
+RUB_PER_USD=83.46
+MIN_TOPUP_RUB=50
+MAX_TOPUP_RUB=10000
+COINSO_CONFIRM_TIMEOUT=15
 
 VITE_API_URL=/api
 VITE_BACKEND_URL=http://localhost:8000
+VITE_CHANNEL_URL=https://t.me/simperclick
+VITE_BOT_URL=https://t.me/simperclick_bot
 
 CORS_ORIGINS=*
 ```
 
 | Переменная | Назначение |
 | --- | --- |
-| `DATABASE_URL` | SQLite-база, создаётся автоматически |
+| `DATABASE_URL` | SQLite-база, создаётся автоматически; относительный путь считается от корня проекта |
 | `INITIAL_BALANCE` | Стартовый баланс, `$0.00` |
 | `PRICE_MARKUP_PERCENT` | Наценка на закупочную цену; `300.0` → множитель `4.0` |
 | `ACTIVATION_TTL_SECONDS` | Время жизни номера, 20 минут |
 | `FRONTEND_DIST_DIR` | Папка со сборкой фронтенда |
 | `SMS_API_KEY` | Ключ HeroSMS (обязателен в проде; задаётся в Render) |
 | `SMS_PROVIDER_BASE_URL` | `https://hero-sms.com/stubs/handler_api.php` |
-| `BOT_TOKEN` | Токен бота: и для бота, и для проверки подписки в API |
+| `BOT_TOKEN` | Токен бота: polling + проверка подписки + проверка подписи `initData` |
 | `CHANNEL_USERNAME` | Канал обязательной подписки |
+| `CHANNEL_URL` | Ссылка на канал (кнопка «Наш канал» в меню бота) |
+| `SUPPORT_USERNAME` | Ник поддержки без `@` (кнопка «Поддержка» в боте) |
+| `SUPPORT_HOURS` | График работы поддержки в тексте кнопки |
+| `SUPPORT_URL` | Ссылка на поддержку (запасной вариант) |
 | `WEBAPP_URL` | HTTPS-адрес Mini App для `WebAppInfo` и BotFather |
+| `APP_URL` / `RENDER_EXTERNAL_URL` | Внешний URL для keep-alive самопинга каждые `KEEP_ALIVE_INTERVAL` с |
+| `PORT` | Порт aiohttp/FastAPI-сервера, по умолчанию `8080` |
+| `KEEP_ALIVE_INTERVAL` | Интервал самопинга, минимум 30 с, по умолчанию `240` |
 | `ADMIN_TELEGRAM_IDS` | Админы, которым приходят заявки на рекламу |
+| `COINSO_PROJECT_ID` | `project_id` из кабинета Coinso (обязателен для оплаты) |
+| `COINSO_SECRET_KEY` | Secret Key Coinso: `Authorization: Bearer …` и ключ проверки `X-Signature` |
+| `COINSO_WEBHOOK_URL` | URL вебхука, указывается в кабинете Coinso (`/webhook/coinso`) |
+| `COINSO_API_URL` | База API Coinso, по умолчанию `https://coinso.io/api` |
+| `COINSO_CURRENCY` | Валюта счёта, `RUB` |
+| `RUB_PER_USD` | Курс зачисления, `83.46` |
+| `MIN_TOPUP_RUB` / `MAX_TOPUP_RUB` | Лимиты суммы пополнения, `50` / `10000` |
+| `COINSO_CONFIRM_TIMEOUT` | Таймаут подтверждения платежа через `GET /payment/status`, с |
+| `BOT_DB_PATH` | Путь к SQLite бота; **по умолчанию совпадает с файлом из `DATABASE_URL`** (один и тот же файл у API и бота — пополнение сразу видно в Mini App) |
+| `BOT_STANDALONE` | `false` — работать внутри FastAPI; `true` — отдельный aiohttp-сервер |
+| `LOG_LEVEL` | Уровень логирования, `INFO` |
 | `VITE_API_URL` | Базовый путь API (`/api`) |
 | `VITE_BACKEND_URL` | Цель прокси Vite в dev-режиме |
+| `VITE_CHANNEL_URL` | Ссылка на канал для плавающей кнопки Mini App |
+| `VITE_BOT_URL` | Ссылка на бота для экрана ошибки авторизации |
 | `CORS_ORIGINS` | Разрешённые origins, `*` для теста |
 
-Если `BOT_TOKEN` пуст, бэкенд пропускает проверку подписки внутри Web App (для локальной
-разработки). Сам бот проверяет подписку всегда. Скопируйте `.env.example` в `.env`
-и заполните токен и URL. Файл `.env` в `.gitignore` и не попадёт в GitHub.
+Если `BOT_TOKEN` пуст, бэкенд **отклоняет** все запросы Mini App с `401`
+(проверять подпись нечем) и не запускает polling. Сам бот проверяет подписку всегда.
+Скопируйте `.env.example` в `.env` и заполните токен, URL и ключи Coinso. Файл `.env`
+в `.gitignore` и не попадёт в GitHub.
 
 ## Локальный запуск (без venv)
 
@@ -132,8 +179,9 @@ npm run dev        # http://localhost:5173, /api проксируется на :
 npm run build      # сборка в frontend/dist для бэкенда
 ```
 
-В обычном браузере используется `DevUser` (`id: 999999`), проверка подписки
-пропускается, покупка доступна через обычную кнопку вместо `MainButton`.
+В обычном браузере Mini App не работает: без подписи Telegram `initData` сервер отвечает
+`401 Unauthorized`, и приложение показывает экран «Требуется авторизация». Для отладки
+открывайте его через Telegram Web App.
 
 ### 3. Бот
 
@@ -145,8 +193,14 @@ python bot/bot.py
 Бот читает тот же корневой `.env`. `/start` сначала проверяет подписку на
 `@simperclick` через `getChatMember`. **Добавьте бота администратором в канал**,
 иначе проверка не сработает. Без подписки бот присылает кнопки «Подписаться на канал»
-и «Я подписался — проверить». После успеха — «🖥 Кабинет», «💬 Поддержка»,
-«Политика конфиденциальности», «Пользовательское соглашение».
+и «Я подписался — проверить». После успеха — главное меню: «🖥 Кабинет»,
+«💳 Пополнить баланс», «Поддержка» (ник из `SUPPORT_USERNAME`, график из
+`SUPPORT_HOURS`), «Наш канал» (`CHANNEL_URL`), «Документы» (Оферта, Политика
+конфиденциальности, Политика возврата — постранично, если текст длиннее 4096 символов).
+
+Пополнение в боте: выбор суммы (100/300/500/1000/2500 ₽) → `POST coinso.io/api/payment/create`
+→ сообщение с кнопками «Оплатить» (ссылка `payment_url`) и «Проверить оплату»
+(запрашивает `GET /payment/status`, зачисляет при `paid`).
 
 Если кнопка «Я подписался — проверить» не даёт ответа, проверьте два условия:
 бот запущен (на Render — в одном процессе с FastAPI, см. раздел деплоя) и бот
@@ -165,7 +219,31 @@ python bot/bot.py
 - `ready()` + `expand()`, нативные цвета Telegram, `HapticFeedback`,
   `showToast`, `BackButton`, уведомление `success` при приходе кода.
 - Поллинг `/api/check-sms/{order_id}` каждые 3 секунды; статус и код приходят из HeroSMS.
-- Пополнение: сумма в ₽ с быстрым выбором, заявка с Telegram ID уходит в чат `@simperclick`.
+- Пополнение: сумма в ₽ (100–10 000 ₽) → `POST /api/payment/coinso/create` создаёт
+  реальный счёт Coinso → кнопка «Оплатить» открывает форму оплаты, «Проверить оплату»
+  запрашивает `GET /api/payment/coinso/status` и зачисляет баланс при `paid`.
+
+## Безопасность платежей Coinso
+
+- `POST /webhook/coinso` (а также `/api/webhook/coinso`, `/api/coinso/webhook`):
+  подпись `X-Signature` = `HMAC-SHA256(raw_body, COINSO_SECRET_KEY)`, сравнивается
+  за постоянное время. Неверная подпись → `401`.
+- Перед зачислением баланса вебхук **обязательно** перепроверяет платёж через
+  `GET /payment/status?uuid=<invoice_id>`; баланс начисляется только при `status=paid`.
+  Если Coinso недоступен — вебхук возвращает `200 OK` без зачисления; статус будет
+  досчитан кнопкой «Проверить оплату» / `GET /api/payment/coinso/status`.
+- `test_mode: true` (в теле вебхука, в ответе `/payment/status` или в счёте) —
+  жёсткий запрет: баланс не начисляется, событие логируется как тестовое, ответ `200 OK`.
+- Идемпотентность: таблица `coinso_payments` с уникальными `order_id`, `invoice_id`,
+  `transaction_id`, таблица событий `coinso_webhook_events`, атомарная транзакция
+  `BEGIN IMMEDIATE` + `UPDATE … WHERE order_id = ? AND status = 'pending'`. Два
+  одновременных одинаковых POST никогда не дадут двойного начисления.
+
+## Кнопки `/start`
+
+Главное меню после подписки: **Кабинет** (Mini App), **💳 Пополнить баланс**,
+**Поддержка** и **Наш канал**, **Документы**. В приветствии нет упоминаний
+платёжных систем и кодовых слов — только описание сервиса.
 
 ## HTTPS и BotFather
 
@@ -185,18 +263,27 @@ ngrok http 8000
 
 ## REST API
 
+Все `/api/*`, кроме `/api/health`, требуют заголовок `X-Telegram-Init-Data`
+(или `Authorization: tma <initData>`). Без валидной подписи — `401 Unauthorized`.
+Доступ к чужим заказам/подписке — `403`.
+
 | Метод | Путь | Описание |
 | --- | --- | --- |
+| `GET` | `/` , `/health` | `200 OK` → текст `Alive` (keep-alive / модерация) |
+| `GET` | `/healthz` | JSON `{status, alive, coinso_configured}` |
 | `GET` | `/api/health` | Состояние, провайдер, наличие `SMS_API_KEY` |
-| `GET` | `/api/subscription/{telegram_id}` | Проверка подписки |
-| `POST` | `/api/auth` | Профиль по `telegram_id` |
+| `POST` | `/api/auth` | Профиль (пользователь создаётся из проверенного `initData`) |
+| `GET` | `/api/subscription/{telegram_id}` | Проверка подписки (только свой id) |
 | `GET` | `/api/services?country=us` | Каталог, цены +300% (×4.0), остатки |
 | `POST` | `/api/buy` | Покупка номера |
-| `GET` | `/api/orders/{telegram_id}` | Заказы |
+| `GET` | `/api/orders/{telegram_id}` | Заказы (только свои) |
 | `GET` | `/api/check-sms/{order_id}` | Статус и код |
 | `POST` | `/api/cancel/{order_id}` | Отмена и возврат |
 | `POST` | `/api/resend/{order_id}` | Повтор кода |
 | `POST` | `/api/ad-request` | Заявка на баннерную рекламу + уведомление админам |
+| `POST` | `/api/payment/coinso/create` | Создание счёта Coinso, возвращает `order_id` и `payment_url` |
+| `GET` | `/api/payment/coinso/status?order_id=…` | Статус счёта, сверка через Coinso `GET /payment/status` |
+| `POST` | `/webhook/coinso` | Вебхук Coinso: проверка подписи, `GET /payment/status`, зачисление |
 
 ## Деплой
 
@@ -210,10 +297,14 @@ ngrok http 8000
 - **Python Version:** `3.12.8` (берётся из `runtime.txt`)
 
 В Environment Variables Render задайте `SMS_API_KEY` (ключ HeroSMS, обязателен),
-`BOT_TOKEN`, `CHANNEL_USERNAME=@simperclick`, `INITIAL_BALANCE=0.0`,
+`BOT_TOKEN`, `CHANNEL_USERNAME=@simperclick`, `CHANNEL_URL=https://t.me/simperclick`,
+`SUPPORT_USERNAME=untitledead`, `SUPPORT_HOURS=…`, `COINSO_PROJECT_ID`, `COINSO_SECRET_KEY`,
+`COINSO_WEBHOOK_URL=https://ваш-домен.onrender.com/webhook/coinso`, `INITIAL_BALANCE=0.0`,
 `PRICE_MARKUP_PERCENT=300.0`, `ADMIN_TELEGRAM_IDS=8283177982,6850811217`,
-`CORS_ORIGINS=https://ваш-домен.onrender.com`, `WEBAPP_URL=https://ваш-домен.onrender.com/`.
-Если `BOT_TOKEN` не задан, проверка подписки внутри Web App пропускается и polling не стартует.
+`CORS_ORIGINS=https://ваш-домен.onrender.com`, `WEBAPP_URL=https://ваш-домен.onrender.com/`,
+`APP_URL=https://ваш-домен.onrender.com`.
+Если `BOT_TOKEN` не задан, polling не стартует, а API Mini App отвечает `401` (подпись
+`initData` проверить нечем).
 
 При непустом `BOT_TOKEN` бот запускается в том же процессе, что и FastAPI: в `lifespan`
 вызывается `delete_webhook(drop_pending_updates=True)`, затем `dp.start_polling(bot)`

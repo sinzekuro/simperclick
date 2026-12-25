@@ -152,7 +152,7 @@ export default function ProfileScreen({
 
       <div className="space-y-2 pt-3 text-center text-xs text-white/40">
         <DocumentLinks lang={lang} />
-        <p className="text-cyan-200/60">@r3ntnums_bot</p>
+        <p className="text-cyan-200/60">SPC | SimPerClick · @simperclick</p>
       </div>
     </div>
   );

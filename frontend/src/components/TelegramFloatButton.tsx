@@ -1,6 +1,6 @@
 import { hapticImpact } from "../telegram";
 
-const CHANNEL_URL = "https://t.me/simperclick";
+const CHANNEL_URL = import.meta.env.VITE_CHANNEL_URL || "https://t.me/simperclick";
 
 export default function TelegramFloatButton({ raised }: { raised: boolean }) {
   const handleClick = () => {

@@ -55,7 +55,6 @@ export interface Order {
 export interface SubscriptionStatus {
   subscribed: boolean;
   channel_url: string;
-  mock: boolean;
 }
 
 export interface AdRequestResponse {
@@ -70,4 +69,26 @@ export interface AdRequestResponse {
 export interface OkResponse {
   ok: boolean;
   message: string;
+}
+
+export interface TopupCreateResponse {
+  ok: boolean;
+  order_id: string;
+  invoice_id: string | null;
+  payment_url: string;
+  amount_rub: number;
+  amount_usd: number;
+}
+
+export interface TopupStatusResponse {
+  ok: boolean;
+  order_id: string;
+  invoice_id: string | null;
+  /** Local state: pending | paid | failed */
+  status: string;
+  amount_rub: number;
+  credited_usd: number;
+  payment_url: string;
+  /** Status reported by Coinso GET /payment/status (if reachable). */
+  remote_status: string | null;
 }

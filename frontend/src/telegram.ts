@@ -25,6 +25,8 @@ export interface TelegramWebApp {
   showToast?(message: string): void;
   openLink?(url: string): void;
   openTelegramLink?(url: string): void;
+  /** Raw signed query string (user=...&auth_date=...&hash=...). Sent to the API as-is. */
+  initData?: string;
   initDataUnsafe?: {
     user?: {
       id: number;
@@ -39,12 +41,6 @@ declare global {
     Telegram?: { WebApp?: TelegramWebApp };
   }
 }
-
-export const DEV_USER: TelegramUser = {
-  id: 999999,
-  first_name: "DevUser",
-  username: "devuser",
-};
 
 export function getWebApp(): TelegramWebApp | null {
   // The native MainButton is never used by this UI - keep it hidden at all times.
@@ -61,20 +57,36 @@ export function getWebApp(): TelegramWebApp | null {
   return webApp;
 }
 
-export function inTelegram(): boolean {
-  return Boolean(window.Telegram?.WebApp?.initDataUnsafe?.user?.id);
+/**
+ * Raw Telegram WebApp initData. The backend verifies its HMAC signature
+ * against BOT_TOKEN, so it is the only accepted proof of identity:
+ * there is no DEV_USER / unsigned fallback anymore.
+ */
+export function getInitData(): string {
+  try {
+    return window.Telegram?.WebApp?.initData ?? "";
+  } catch {
+    return "";
+  }
 }
 
-export function getTelegramUser(): TelegramUser {
+export function inTelegram(): boolean {
+  return Boolean(window.Telegram?.WebApp?.initDataUnsafe?.user?.id) && getInitData().length > 0;
+}
+
+/**
+ * Telegram user taken ONLY from the signed WebApp payload. Returns null
+ * outside Telegram (or when Telegram did not attach initData) - the app then
+ * shows an authorization error instead of faking a DEV_USER login.
+ */
+export function getTelegramUser(): TelegramUser | null {
   const raw = window.Telegram?.WebApp?.initDataUnsafe?.user;
-  if (raw?.id) {
-    return {
-      id: raw.id,
-      first_name: raw.first_name || "User",
-      username: raw.username || null,
-    };
-  }
-  return { ...DEV_USER };
+  if (!raw?.id || !getInitData()) return null;
+  return {
+    id: raw.id,
+    first_name: raw.first_name || "User",
+    username: raw.username || null,
+  };
 }
 
 export function hapticImpact(webApp: TelegramWebApp | null, type: ImpactType = "light"): void {

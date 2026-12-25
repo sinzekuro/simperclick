@@ -1,3 +1,4 @@
+import { getInitData } from "./telegram";
 import type {
   AdRequestResponse,
   Catalog,
@@ -5,43 +6,107 @@ import type {
   Order,
   SubscriptionStatus,
   TelegramUser,
+  TopupCreateResponse,
+  TopupStatusResponse,
   User,
 } from "./types";
 
 const API_URL = (import.meta.env.VITE_API_URL || "/api").replace(/\/$/, "");
 
+/**
+ * Thrown when the server rejects the request with 401 Unauthorized
+ * (missing / invalid / expired Telegram WebApp initData signature).
+ */
+export class AuthError extends Error {
+  readonly status: number;
+  constructor(message: string) {
+    super(message);
+    this.name = "AuthError";
+    this.status = 401;
+  }
+}
+
+interface ApiErrorPayload {
+  detail?: string | { msg?: string }[];
+  configured?: boolean;
+  support_url?: string;
+  support_username?: string;
+}
+
+export class ApiError extends Error {
+  readonly status: number;
+  readonly configured: boolean | undefined;
+  readonly supportUrl: string | undefined;
+  readonly supportUsername: string | undefined;
+  constructor(status: number, message: string, payload?: ApiErrorPayload) {
+    super(message);
+    this.name = "ApiError";
+    this.status = status;
+    this.configured = payload?.configured;
+    this.supportUrl = payload?.support_url;
+    this.supportUsername = payload?.support_username;
+  }
+}
+
+function detailToText(detail: ApiErrorPayload["detail"]): string | null {
+  if (typeof detail === "string") return detail;
+  if (Array.isArray(detail)) {
+    const first = detail[0]?.msg;
+    return typeof first === "string" ? first : null;
+  }
+  return null;
+}
+
 async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   const { headers, ...rest } = options;
-  const response = await fetch(`${API_URL}${path}`, {
-    ...rest,
-    headers: {
-      "Content-Type": "application/json",
-      ...headers,
-    },
-  });
-
-  let data: { detail?: string } | null = null;
+  const initData = getInitData();
+  let response: Response;
   try {
-    data = (await response.json()) as { detail?: string };
+    response = await fetch(`${API_URL}${path}`, {
+      ...rest,
+      headers: {
+        "Content-Type": "application/json",
+        ...(initData ? { "X-Telegram-Init-Data": initData } : {}),
+        ...headers,
+      },
+    });
+  } catch {
+    throw new ApiError(0, "Нет связи с сервером. Проверьте интернет и попробуйте снова.");
+  }
+
+  let data: ApiErrorPayload | null = null;
+  try {
+    data = (await response.json()) as ApiErrorPayload;
   } catch {
     data = null;
   }
 
+  if (response.status === 401) {
+    throw new AuthError(detailToText(data?.detail) || "Требуется авторизация Telegram");
+  }
   if (!response.ok) {
-    throw new Error(data?.detail || `Ошибка сервера (${response.status})`);
+    throw new ApiError(
+      response.status,
+      detailToText(data?.detail) || `Ошибка сервера (${response.status})`,
+      data ?? undefined
+    );
   }
   return data as T;
 }
 
 export const api = {
-  auth: (user: TelegramUser): Promise<User> =>
+  /**
+   * Identity comes exclusively from the verified X-Telegram-Init-Data header;
+   * the body is only a convenience mirror and is ignored by the backend.
+   */
+  auth: (user?: TelegramUser): Promise<User> =>
     request<User>("/auth", {
       method: "POST",
-      body: JSON.stringify({
-        telegram_id: user.id,
-        first_name: user.first_name,
-        username: user.username,
-      }),
+      body: JSON.stringify(
+        user
+          ? { telegram_id: user.id, first_name: user.first_name, username: user.username }
+          : {}
+      ),
     }),
 
   subscription: (telegramId: number): Promise<SubscriptionStatus> =>
@@ -85,4 +150,20 @@ export const api = {
         message,
       }),
     }),
+
+  /** Creates a real Coinso invoice (POST https://coinso.io/api/payment/create server-side). */
+  createTopup: (amountRub: number, username?: string | null): Promise<TopupCreateResponse> =>
+    request<TopupCreateResponse>("/payment/coinso/create", {
+      method: "POST",
+      body: JSON.stringify({
+        amount_rub: amountRub,
+        ...(username ? { username } : {}),
+      }),
+    }),
+
+  /** Asks Coinso GET /payment/status for the invoice and credits once if paid. */
+  getTopupStatus: (orderId: string): Promise<TopupStatusResponse> =>
+    request<TopupStatusResponse>(
+      `/payment/coinso/status?order_id=${encodeURIComponent(orderId)}`
+    ),
 };

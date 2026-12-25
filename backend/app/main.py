@@ -1,10 +1,29 @@
+"""FastAPI entrypoint: API + static Mini App + Telegram bot + keep-alive.
+
+A single process serves everything the hosting expects:
+
+* HTTP API and the built Mini App (this FastAPI app).
+* GET / and GET /health -> ``200 "Alive"`` (moderation / uptime probes).
+* POST /webhook/coinso and the Coinso payment endpoints on the same port.
+* aiogram long-polling in a background asyncio task.
+* keep_alive(): self-ping to APP_URL / RENDER_EXTERNAL_URL every 240 s.
+
+To avoid a second aiohttp server competing for ``$PORT`` when the bot runs
+inside this process, the bot's aiohttp handlers are adapted onto FastAPI
+routes (the bot module is imported with BOT_STANDALONE=false so it never
+opens its own port when embedded).
+"""
+
 import asyncio
 import logging
+import os
 import sys
 from contextlib import asynccontextmanager
 from pathlib import Path
+from typing import Any
 
-from fastapi import FastAPI, HTTPException
+from aiohttp import ClientSession, ClientTimeout
+from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
@@ -18,25 +37,111 @@ logger = logging.getLogger(__name__)
 static_dir = settings.static_dir
 has_frontend = (static_dir / "index.html").is_file()
 
+_bot_module: Any = None
+
+
+def _load_bot_module():
+    """Import bot/bot.py once and tell it that the backend owns the HTTP server."""
+    global _bot_module
+    if _bot_module is not None:
+        return _bot_module
+    project_root = str(Path(__file__).resolve().parent.parent.parent)
+    if project_root not in sys.path:
+        sys.path.insert(0, project_root)
+    os.environ.setdefault("BOT_EMBEDDED", "1")
+    os.environ.setdefault("BOT_STANDALONE", "false")
+    from bot import bot as bot_module  # noqa: PLC0415
+
+    _bot_module = bot_module
+    return bot_module
+
+
+class _RequestAdapter:
+    """Minimal stand-in exposing the aiohttp request API used by bot handlers."""
+
+    def __init__(self, request: Request, body: bytes) -> None:
+        self._request = request
+        self._body = body
+        self.remote = request.client.host if request.client else None
+        self.headers = request.headers
+        self.query = request.query_params
+        self.match_info: dict[str, str] = {}
+        self.method = request.method
+        self.path = request.url.path
+
+    async def read(self) -> bytes:
+        return self._body
+
+    async def json(self):
+        import json as json_module  # noqa: PLC0415
+
+        return json_module.loads(self._body.decode("utf-8"))
+
+
+def _aio_response(result: Any) -> Response:
+    body = getattr(result, "body", None) or b""
+    status = int(getattr(result, "status", 200))
+    headers = dict(getattr(result, "headers", {}) or {})
+    return Response(content=body, status_code=status, headers=headers)
+
+
+async def _dispatch(handler_name: str, request: Request) -> Response:
+    bot_module = _load_bot_module()
+    body = await request.body()
+    handler = getattr(bot_module, handler_name)
+    result = await handler(_RequestAdapter(request, body))
+    return _aio_response(result)
+
+
+async def _keepalive_target_loop() -> None:
+    """Ping our own public URL so free hosting never spins the service down."""
+    bot_module = _load_bot_module()
+    target = bot_module._keep_alive_target()
+    if not target:
+        logger.info("keep_alive disabled: APP_URL / RENDER_EXTERNAL_URL is not set")
+        return
+    interval = bot_module.KEEP_ALIVE_INTERVAL
+    timeout = ClientTimeout(total=15)
+    async with ClientSession(timeout=timeout) as session:
+        while True:
+            try:
+                async with session.get(target) as response:
+                    logger.debug("keep_alive %s -> %s", target, response.status)
+            except asyncio.CancelledError:
+                raise
+            except Exception as exc:  # noqa: BLE001
+                logger.debug("keep_alive failed: %s", exc)
+            await asyncio.sleep(interval)
+
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     await init_db()
 
     polling_task: asyncio.Task | None = None
+    keepalive_task: asyncio.Task | None = None
     telegram_bot = None
 
     if settings.bot_token:
-        project_root = str(Path(__file__).resolve().parent.parent.parent)
-        if project_root not in sys.path:
-            sys.path.insert(0, project_root)
-
-        from bot.bot import bot as telegram_bot, dp as telegram_dp
+        bot_module = _load_bot_module()
+        telegram_bot = bot_module.bot
+        # Keep the bot and the web backend in sync: if a different BOT_TOKEN is
+        # configured in the root .env, the embedded bot uses the same token so
+        # initData validation in backend/app/auth.py matches.
+        # (bot_module reads the same root .env file, so values are identical.)
+        telegram_dp = bot_module.dp
+        # Create payment/balance tables before accepting webhooks.
+        await asyncio.to_thread(bot_module.init_payment_db)
 
         try:
             await telegram_bot.delete_webhook(drop_pending_updates=True)
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001
             logger.warning("Не удалось удалить webhook бота: %s", exc)
+
+        try:
+            await bot_module._setup_bot_commands()
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("Не удалось установить команды бота: %s", exc)
 
         async def run_polling() -> None:
             try:
@@ -47,18 +152,21 @@ async def lifespan(app: FastAPI):
                 )
             except asyncio.CancelledError:
                 raise
-            except Exception as exc:
+            except Exception as exc:  # noqa: BLE001
                 logger.warning("Polling бота остановлен: %s", exc)
 
         polling_task = asyncio.create_task(run_polling())
+        keepalive_task = asyncio.create_task(_keepalive_target_loop(), name="keep-alive")
 
     try:
         yield
     finally:
-        if polling_task is not None:
-            polling_task.cancel()
+        for task in (polling_task, keepalive_task):
+            if task is None:
+                continue
+            task.cancel()
             try:
-                await polling_task
+                await task
             except asyncio.CancelledError:
                 pass
         if telegram_bot is not None:
@@ -74,6 +182,60 @@ app.add_middleware(
     allow_headers=["*"],
 )
 app.include_router(api_router, prefix="/api")
+
+
+# ---------------------------------------------------------------------------
+# Keep-alive probes + Coinso payment endpoints (same port as the API).
+# ---------------------------------------------------------------------------
+@app.api_route("/", methods=["GET"], include_in_schema=False)
+async def health_root() -> Response:
+    return Response(content=b"Alive", status_code=200)
+
+
+@app.api_route("/health", methods=["GET"], include_in_schema=False)
+async def health_probe() -> Response:
+    return Response(content=b"Alive", status_code=200)
+
+
+@app.api_route("/healthz", methods=["GET"], include_in_schema=False)
+async def healthz() -> Any:
+    from fastapi.responses import JSONResponse  # noqa: PLC0415
+
+    configured = False
+    if settings.bot_token:
+        try:
+            bot_module = _load_bot_module()
+            configured = not bot_module.coinso_setup_missing()
+        except Exception:  # noqa: BLE001
+            configured = False
+    return JSONResponse({"status": "ok", "alive": True, "coinso_configured": configured})
+
+
+@app.api_route("/webhook/coinso", methods=["POST"], include_in_schema=False)
+async def coinso_webhook(request: Request) -> Response:
+    return await _dispatch("_handle_coinso_webhook", request)
+
+
+@app.api_route("/api/webhook/coinso", methods=["POST"], include_in_schema=False)
+async def coinso_webhook_alias(request: Request) -> Response:
+    return await _dispatch("_handle_coinso_webhook", request)
+
+
+@app.api_route("/api/payment/coinso/create", methods=["POST"], include_in_schema=False)
+async def coinso_create(request: Request) -> Response:
+    return await _dispatch("_handle_coinso_create", request)
+
+
+@app.api_route("/api/payment/coinso/status", methods=["GET"], include_in_schema=False)
+async def coinso_status(request: Request) -> Response:
+    return await _dispatch("_handle_coinso_status", request)
+
+
+@app.api_route("/api/coinso/webhook", methods=["POST"], include_in_schema=False)
+async def coinso_webhook_v2(request: Request) -> Response:
+    """Alias kept for Coinso dashboards configured with /api/coinso/webhook."""
+    return await _dispatch("_handle_coinso_webhook", request)
+
 
 if has_frontend and (static_dir / "assets").is_dir():
     app.mount("/assets", StaticFiles(directory=static_dir / "assets"), name="assets")

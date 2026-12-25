@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import AuthErrorScreen from "./components/AuthErrorScreen";
 import AdRequestModal from "./components/AdRequestModal";
 import BottomNav from "./components/BottomNav";
 import BuyBar from "./components/BuyBar";
@@ -14,14 +15,13 @@ import SubscriptionGate from "./components/SubscriptionGate";
 import Toast from "./components/Toast";
 import TelegramFloatButton from "./components/TelegramFloatButton";
 import TopUpModal from "./components/TopUpModal";
-import { api } from "./api";
+import { AuthError, api } from "./api";
 import { formatPrice, interpolate, t, type Currency, type Lang } from "./i18n";
 import {
   getTelegramUser,
   getWebApp,
   hapticImpact,
   hapticNotification,
-  inTelegram,
   openLink,
   showToast,
   type TelegramWebApp,
@@ -35,16 +35,15 @@ import type {
   User,
 } from "./types";
 
-type ContentType = "number" | "mail";
+const CHANNEL_URL = import.meta.env.VITE_CHANNEL_URL || "https://t.me/simperclick";
 
 export default function App() {
-  const user = useMemo<TelegramUser>(() => getTelegramUser(), []);
+  const user = useMemo<TelegramUser | null>(() => getTelegramUser(), []);
   const webAppRef = useRef<TelegramWebApp | null>(null);
   const pendingRef = useRef<Set<number>>(new Set());
   const knownCodesRef = useRef<Set<number>>(new Set());
   const toastTimerRef = useRef<number | null>(null);
 
-  const [isTelegram] = useState(() => inTelegram());
   const [lang, setLang] = useState<Lang>(() =>
     localStorage.getItem("sms-app-lang") === "EN" ? "EN" : "RU"
   );
@@ -65,7 +64,6 @@ export default function App() {
   const [serviceQuery, setServiceQuery] = useState("");
   const [orders, setOrders] = useState<Order[]>([]);
   const [tab, setTab] = useState<Tab>("home");
-  const [contentType, setContentType] = useState<ContentType>("number");
   const [loadingCatalog, setLoadingCatalog] = useState(true);
   const [busy, setBusy] = useState(false);
   const [busyOrderId, setBusyOrderId] = useState<number | null>(null);
@@ -75,6 +73,8 @@ export default function App() {
   const [toast, setToast] = useState({ message: "", error: false });
   const [now, setNow] = useState(Date.now());
   const [bootError, setBootError] = useState("");
+  const [authError, setAuthError] = useState("");
+  const [bootTick, setBootTick] = useState(0);
 
   const selectedService = catalog.services.find((item) => item.code === service) ?? null;
   const activeCount = orders.filter((order) => order.status === "active").length;
@@ -82,7 +82,6 @@ export default function App() {
   const buyBarVisible =
     !gateActive &&
     tab === "home" &&
-    contentType === "number" &&
     !topUpOpen &&
     !adOpen &&
     Boolean(selectedService);
@@ -98,53 +97,68 @@ export default function App() {
     }, 3200);
   }, []);
 
-  const checkSubscription = useCallback(async () => {
-    if (!isTelegram) {
-      setSubscription({
-        subscribed: true,
-        channel_url: "https://t.me/simperclick",
-        mock: true,
-      });
-      return;
+  const handleAuthFailure = useCallback((error: unknown) => {
+    if (error instanceof AuthError) {
+      setAuthError(error.message || "Требуется авторизация Telegram");
+      return true;
     }
+    return false;
+  }, []);
+
+  const checkSubscription = useCallback(async () => {
+    if (!user) return;
     setCheckingSub(true);
     try {
       setSubscription(await api.subscription(user.id));
     } catch (error) {
+      if (handleAuthFailure(error)) return;
       notify(error instanceof Error ? error.message : "Ошибка проверки подписки", true);
       setSubscription({
         subscribed: false,
-        channel_url: "https://t.me/simperclick",
-        mock: false,
+        channel_url: CHANNEL_URL,
       });
     } finally {
       setCheckingSub(false);
     }
-  }, [isTelegram, user.id, notify]);
+  }, [user, notify, handleAuthFailure]);
 
   useEffect(() => {
-    void checkSubscription();
-  }, [checkSubscription]);
+    if (user) void checkSubscription();
+  }, [checkSubscription, user]);
 
   const refreshOrders = useCallback(async () => {
+    if (!user) return;
     try {
       setOrders(await api.getOrders(user.id));
     } catch (error) {
+      if (handleAuthFailure(error)) return;
       notify(error instanceof Error ? error.message : "Ошибка загрузки", true);
     }
-  }, [user.id, notify]);
+  }, [user, notify, handleAuthFailure]);
+
+  const refreshProfile = useCallback(async () => {
+    if (!user) return;
+    try {
+      setProfile(await api.auth(user));
+    } catch (error) {
+      if (handleAuthFailure(error)) return;
+      // Balance refresh is best-effort; keep the previous value.
+    }
+  }, [user, handleAuthFailure]);
 
   useEffect(() => {
     webAppRef.current = getWebApp();
     let cancelled = false;
 
     async function bootstrap() {
+      if (!user) return;
       try {
         const [profileData, ordersData] = await Promise.all([
           api.auth(user),
           api.getOrders(user.id),
         ]);
         if (cancelled) return;
+        setAuthError("");
         setProfile(profileData);
         setOrders(ordersData);
         ordersData.forEach((order) => {
@@ -152,6 +166,7 @@ export default function App() {
         });
       } catch (error) {
         if (cancelled) return;
+        if (handleAuthFailure(error)) return;
         const message = error instanceof Error ? error.message : "Ошибка подключения";
         setBootError(message);
         notify(message, true);
@@ -163,9 +178,10 @@ export default function App() {
       cancelled = true;
       if (toastTimerRef.current !== null) clearTimeout(toastTimerRef.current);
     };
-  }, [user, notify]);
+  }, [user, notify, bootTick, handleAuthFailure]);
 
   useEffect(() => {
+    if (!user) return;
     let cancelled = false;
     setLoadingCatalog(true);
     api
@@ -186,12 +202,13 @@ export default function App() {
       .catch((error: unknown) => {
         if (cancelled) return;
         setLoadingCatalog(false);
+        if (handleAuthFailure(error)) return;
         notify(error instanceof Error ? error.message : "Ошибка каталога", true);
       });
     return () => {
       cancelled = true;
     };
-  }, [country, notify]);
+  }, [country, notify, user, handleAuthFailure]);
 
   useEffect(() => {
     const timer = window.setInterval(() => setNow(Date.now()), 1000);
@@ -204,7 +221,7 @@ export default function App() {
     .join(",");
 
   useEffect(() => {
-    if (!activeKey) return;
+    if (!activeKey || !user) return;
     const ids = activeKey.split(",").map(Number);
     let stopped = false;
 
@@ -224,7 +241,8 @@ export default function App() {
           setOrders((previous) =>
             previous.map((order) => (order.id === id ? updated : order))
           );
-        } catch {
+        } catch (error) {
+          if (handleAuthFailure(error)) return;
           setNow(Date.now());
         } finally {
           pendingRef.current.delete(id);
@@ -239,9 +257,10 @@ export default function App() {
       stopped = true;
       clearInterval(timer);
     };
-  }, [activeKey, lang, notify]);
+  }, [activeKey, lang, notify, user, handleAuthFailure]);
 
   const handleBuy = useCallback(async () => {
+    if (!user) return;
     if (isExcludedCountry(country)) return;
     if (!profile) return;
     setBusy(true);
@@ -255,6 +274,7 @@ export default function App() {
       hapticNotification(webAppRef.current, "success");
       notify(t(lang, "bought"));
     } catch (error) {
+      if (handleAuthFailure(error)) return;
       hapticNotification(webAppRef.current, "error");
       const message = error instanceof Error ? error.message : "Ошибка покупки";
       notify(message, true);
@@ -262,7 +282,7 @@ export default function App() {
     } finally {
       setBusy(false);
     }
-  }, [profile, user, country, service, lang, notify]);
+  }, [profile, user, country, service, lang, notify, handleAuthFailure]);
 
   const handleSelectService = useCallback((code: string) => {
     hapticImpact(webAppRef.current, "light");
@@ -322,6 +342,7 @@ export default function App() {
 
   const handleCancel = useCallback(
     async (order: Order) => {
+      if (!user) return;
       setBusyOrderId(order.id);
       hapticImpact(webAppRef.current, "light");
       try {
@@ -338,12 +359,13 @@ export default function App() {
             : t(lang, "cancelled")
         );
       } catch (error) {
+        if (handleAuthFailure(error)) return;
         notify(error instanceof Error ? error.message : "Ошибка отмены", true);
       } finally {
         setBusyOrderId(null);
       }
     },
-    [user, lang, currency, notify]
+    [user, lang, currency, notify, handleAuthFailure]
   );
 
   const handleResend = useCallback(
@@ -354,16 +376,18 @@ export default function App() {
         await api.resend(order.id);
         notify(t(lang, "resend"));
       } catch (error) {
+        if (handleAuthFailure(error)) return;
         notify(error instanceof Error ? error.message : "Ошибка запроса", true);
       } finally {
         setBusyOrderId(null);
       }
     },
-    [lang, notify]
+    [lang, notify, handleAuthFailure]
   );
 
   const handleAdRequest = useCallback(
     async (contact: string, message: string) => {
+      if (!user) return;
       setAdBusy(true);
       hapticImpact(webAppRef.current, "medium");
       try {
@@ -372,13 +396,14 @@ export default function App() {
         hapticNotification(webAppRef.current, "success");
         notify(t(lang, "adSuccess"));
       } catch (error) {
+        if (handleAuthFailure(error)) return;
         hapticNotification(webAppRef.current, "error");
         notify(error instanceof Error ? error.message : t(lang, "adError"), true);
       } finally {
         setAdBusy(false);
       }
     },
-    [user.id, lang, notify]
+    [user, lang, notify, handleAuthFailure]
   );
 
   const switchTab = useCallback(
@@ -399,6 +424,23 @@ export default function App() {
     localStorage.setItem("sms-app-currency", next);
     setCurrency(next);
   };
+
+  if (!user) {
+    return <AuthErrorScreen lang={lang} detail="Telegram WebApp initData не найден" />;
+  }
+
+  if (authError) {
+    return (
+      <AuthErrorScreen
+        lang={lang}
+        detail={authError}
+        onRetry={() => {
+          setAuthError("");
+          setBootTick((tick) => tick + 1);
+        }}
+      />
+    );
+  }
 
   if (subscription === null) {
     return <div className="min-h-screen bg-tg-bg" />;
@@ -445,65 +487,38 @@ export default function App() {
           <div className="space-y-4">
             <PromoBanner onOpenProfile={() => setTab("profile")} />
 
-            <div className="flex gap-2 border-b border-tg-border">
-              {(["number", "mail"] as ContentType[]).map((item) => (
-                <button
-                  key={item}
-                  type="button"
-                  onClick={() => {
-                    setContentType(item);
-                    hapticImpact(webAppRef.current, "light");
-                  }}
-                  className={`relative px-4 pb-3 text-sm font-bold ${
-                    contentType === item ? "text-tg-text" : "text-tg-hint"
-                  }`}
-                >
-                  {t(lang, item === "number" ? "numberTab" : "mailTab")}
-                  {contentType === item && (
-                    <span className="absolute bottom-0 left-2 right-2 h-0.5 rounded-full bg-tg-accent" />
-                  )}
-                </button>
-              ))}
-            </div>
-
-            {contentType === "number" ? (
-              <>
-                {serviceQuery.trim().length === 0 && (
-                  <PopularServices
-                    services={catalog.services}
-                    value={service}
-                    lang={lang}
-                    currency={currency}
-                    onSelect={handleSelectService}
-                  />
-                )}
-                <CountryPicker
-                  countries={catalog.countries}
-                  value={country}
-                  onChange={setCountry}
-                  query={countryQuery}
-                  onQueryChange={setCountryQuery}
-                  lang={lang}
-                />
-                <ServicePicker
+            <div className="space-y-4">
+              {serviceQuery.trim().length === 0 && (
+                <PopularServices
                   services={catalog.services}
                   value={service}
-                  onChange={handleSelectService}
-                  query={serviceQuery}
-                  onQueryChange={setServiceQuery}
-                  loading={loadingCatalog}
                   lang={lang}
                   currency={currency}
+                  onSelect={handleSelectService}
                 />
-                <p className="px-2 text-center text-[11px] leading-relaxed text-tg-hint">
-                  {t(lang, "purchaseHint")}
-                </p>
-              </>
-            ) : (
-              <div className="rounded-2xl bg-tg-secondary p-10 text-center text-sm text-tg-hint">
-                {t(lang, "mailSoon")}
-              </div>
-            )}
+              )}
+              <CountryPicker
+                countries={catalog.countries}
+                value={country}
+                onChange={setCountry}
+                query={countryQuery}
+                onQueryChange={setCountryQuery}
+                lang={lang}
+              />
+              <ServicePicker
+                services={catalog.services}
+                value={service}
+                onChange={handleSelectService}
+                query={serviceQuery}
+                onQueryChange={setServiceQuery}
+                loading={loadingCatalog}
+                lang={lang}
+                currency={currency}
+              />
+              <p className="px-2 text-center text-[11px] leading-relaxed text-tg-hint">
+                {t(lang, "purchaseHint")}
+              </p>
+            </div>
 
             <footer className="pt-4 text-center text-[11px] text-tg-hint">
               <DocumentLinks lang={lang} />
@@ -597,6 +612,9 @@ export default function App() {
         lang={lang}
         userId={user.id}
         username={user.username}
+        onPaid={() => {
+          void refreshProfile();
+        }}
       />
       <AdRequestModal
         open={adOpen}
