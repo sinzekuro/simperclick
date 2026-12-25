@@ -7,7 +7,7 @@
 - **Бэкенд:** FastAPI + SQLite (`aiosqlite`), сам раздаёт собранную статику
 - **Бот:** aiogram 3, команда `/start` с обязательной подпиской на `@simperclick`
 - **Платежи:** Coinso (coinso.io) — создание счёта, вебхук с HMAC-подписью и
-  серверной перепроверкой `GET /payment/status`, пополнение из бота и Mini App
+  серверной перепроверкой `GET /payment/status`, пополнение в Mini App (в меню бота кнопки пополнения нет)
 - **Окружение:** один корневой файл `.env`, виртуальное окружение не используется
 
 > 🔐 **Авторизация только через Telegram.** Все запросы к `/api/*` требуют заголовок
@@ -23,7 +23,7 @@
 ├── .env.example                # шаблон без секретов
 ├── backend/
 │   ├── app/
-│   │   ├── main.py             # FastAPI, CORS, /healthz, Coinso-эндпоинты, раздача фронтенда
+│   │   ├── main.py             # FastAPI, CORS, /health /ping /healthz, Coinso-эндпоинты, раздача фронтенда
 │   │   ├── auth.py             # проверка X-Telegram-Init-Data (401 без подписи), владелец ресурса
 │   │   ├── initdata.py         # HMAC-SHA256 проверка Telegram WebApp initData
 │   │   ├── config.py           # читает корневой .env
@@ -37,7 +37,7 @@
 │   ├── requirements.txt
 │   └── Dockerfile
 ├── bot/
-│   ├── bot.py                  # aiogram 3: меню, пополнение Coinso, документы, keep-alive
+│   ├── bot.py                  # aiogram 3: меню, документы, Coinso-API, раздача Mini App, /health + keep-alive
 │   └── requirements.txt
 ├── frontend/
 │   ├── src/
@@ -88,9 +88,9 @@ SMS_PROVIDER_BASE_URL=https://hero-sms.com/stubs/handler_api.php
 BOT_TOKEN=
 CHANNEL_USERNAME=@simperclick
 CHANNEL_URL=https://t.me/simperclick
-SUPPORT_USERNAME=untitledead
+SUPPORT_USERNAME=maniceveryday
 SUPPORT_HOURS=ежедневно с 09:00 до 23:00 (МСК)
-SUPPORT_URL=https://t.me/untitledead
+SUPPORT_URL=https://t.me/maniceveryday
 WEBAPP_URL=https://sms.example.com/
 APP_URL=https://sms.example.com
 PORT=8080
@@ -193,14 +193,16 @@ python bot/bot.py
 Бот читает тот же корневой `.env`. `/start` сначала проверяет подписку на
 `@simperclick` через `getChatMember`. **Добавьте бота администратором в канал**,
 иначе проверка не сработает. Без подписки бот присылает кнопки «Подписаться на канал»
-и «Я подписался — проверить». После успеха — главное меню: «🖥 Кабинет»,
-«💳 Пополнить баланс», «Поддержка» (ник из `SUPPORT_USERNAME`, график из
-`SUPPORT_HOURS`), «Наш канал» (`CHANNEL_URL`), «Документы» (Оферта, Политика
-конфиденциальности, Политика возврата — постранично, если текст длиннее 4096 символов).
+и «Я подписался — проверить». После успеха — главное меню: «Кабинет» (Mini App),
+«Поддержка» (ник из `SUPPORT_USERNAME`, график из `SUPPORT_HOURS`), «Наш канал»
+(`CHANNEL_URL`), «Документы» (Оферта, Политика конфиденциальности, Политика возврата —
+постранично, если текст длиннее 4096 символов).
 
-Пополнение в боте: выбор суммы (100/300/500/1000/2500 ₽) → `POST coinso.io/api/payment/create`
-→ сообщение с кнопками «Оплатить» (ссылка `payment_url`) и «Проверить оплату»
-(запрашивает `GET /payment/status`, зачисляет при `paid`).
+Пополнение баланса — **только в Mini App**: откройте «Кабинет» и нажмите «Пополнить»
+(раздел/кнопка пополнения в профиле). В меню бота кнопки «Пополнить баланс» нет;
+устаревшие команда `/topup` и старые inline-кнопки `menu:topup` / `topup:amt:*` теперь
+просто открывают кабинет. Кнопка «Проверить оплату» (`topup:check:*`) в старых
+сообщениях продолжает работать — она только подтверждает платёж и зачисляет баланс.
 
 Если кнопка «Я подписался — проверить» не даёт ответа, проверьте два условия:
 бот запущен (на Render — в одном процессе с FastAPI, см. раздел деплоя) и бот
@@ -241,9 +243,9 @@ python bot/bot.py
 
 ## Кнопки `/start`
 
-Главное меню после подписки: **Кабинет** (Mini App), **💳 Пополнить баланс**,
-**Поддержка** и **Наш канал**, **Документы**. В приветствии нет упоминаний
-платёжных систем и кодовых слов — только описание сервиса.
+Главное меню после подписки: **Кабинет** (Mini App), **Поддержка** и **Наш канал**,
+**Документы**. Кнопки пополнения в меню бота нет — пополнение делается в Mini App.
+В приветствии нет упоминаний платёжных систем и кодовых слов — только описание сервиса.
 
 ## HTTPS и BotFather
 
@@ -269,7 +271,9 @@ ngrok http 8000
 
 | Метод | Путь | Описание |
 | --- | --- | --- |
-| `GET` | `/` , `/health` | `200 OK` → текст `Alive` (keep-alive / модерация) |
+| `GET` | `/` и любые SPA-маршруты (`/profile`, `/orders`, …) | Собранный Mini App: `frontend/dist/index.html` |
+| `GET` | `/assets/*` | Статика фронтенда (`frontend/dist/assets`) |
+| `GET` | `/health`, `/ping` | `200 OK` → текст `Alive` (только здесь; keep-alive / модерация) |
 | `GET` | `/healthz` | JSON `{status, alive, coinso_configured}` |
 | `GET` | `/api/health` | Состояние, провайдер, наличие `SMS_API_KEY` |
 | `POST` | `/api/auth` | Профиль (пользователь создаётся из проверенного `initData`) |
@@ -298,7 +302,7 @@ ngrok http 8000
 
 В Environment Variables Render задайте `SMS_API_KEY` (ключ HeroSMS, обязателен),
 `BOT_TOKEN`, `CHANNEL_USERNAME=@simperclick`, `CHANNEL_URL=https://t.me/simperclick`,
-`SUPPORT_USERNAME=untitledead`, `SUPPORT_HOURS=…`, `COINSO_PROJECT_ID`, `COINSO_SECRET_KEY`,
+`SUPPORT_USERNAME=maniceveryday`, `SUPPORT_HOURS=…`, `COINSO_PROJECT_ID`, `COINSO_SECRET_KEY`,
 `COINSO_WEBHOOK_URL=https://ваш-домен.onrender.com/webhook/coinso`, `INITIAL_BALANCE=0.0`,
 `PRICE_MARKUP_PERCENT=300.0`, `ADMIN_TELEGRAM_IDS=8283177982,6850811217`,
 `CORS_ORIGINS=https://ваш-домен.onrender.com`, `WEBAPP_URL=https://ваш-домен.onrender.com/`,

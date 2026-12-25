@@ -3,17 +3,21 @@
 One process, three jobs that run concurrently inside the same asyncio loop:
 
 1. aiogram long-polling for the Telegram bot (Start, menus, documents).
-2. aiohttp keep-alive server on 0.0.0.0:$PORT:
-      GET  /            -> 200 "Alive"
+2. aiohttp HTTP server on 0.0.0.0:$PORT (standalone mode):
+      GET  /            -> built Mini App (frontend/dist/index.html, SPA fallback)
+      GET  /assets/...  -> static files from frontend/dist/assets
       GET  /health      -> 200 "Alive"
+      GET  /ping        -> 200 "Alive"
       POST /webhook/coinso  (alias /api/webhook/coinso) -> Coinso webhook
       POST /api/payment/coinso/create -> creates a Coinso invoice
       GET  /api/payment/coinso/status  -> invoice status from Coinso
    The webhook is HMAC-SHA256 verified, confirmed through Coinso
    GET /payment/status and idempotent per transaction/event (SQLite).
-3. Background self-ping every KEEP_ALIVE_INTERVAL (240 s) to APP_URL
+   When embedded in the FastAPI backend (BOT_EMBEDDED=1) the backend serves
+   the Mini App and /health itself and only delegates the Coinso endpoints here.
+3. Background self-ping every KEEP_ALIVE_INTERVAL (240 s) to APP_URL + /health
    (or RENDER_EXTERNAL_URL when APP_URL is empty) so free hosting never
-   sleeps.
+   sleeps. The pinger never touches the Mini App routes.
 
 All money operations use SQLite (WAL) as the single source of truth:
 amounts are stored as INTEGER micro-units (1e-4) to avoid float drift and
@@ -67,6 +71,43 @@ def _env_int(name: str, default: int) -> int:
         return default
 
 
+def _resolve_frontend_dist() -> Path:
+    """Directory of the built Mini App (index.html + assets), same as the API."""
+    raw = _env("FRONTEND_DIST_DIR")
+    if raw:
+        candidate = Path(raw)
+        if not candidate.is_absolute():
+            candidate = PROJECT_ROOT / candidate
+        return candidate
+    return PROJECT_ROOT / "frontend" / "dist"
+
+
+FRONTEND_DIST = _resolve_frontend_dist()
+FRONTEND_INDEX = FRONTEND_DIST / "index.html"
+# Content types for the few static files that may live outside /assets.
+_MEDIA_TYPES = {
+    ".html": "text/html; charset=utf-8",
+    ".js": "application/javascript; charset=utf-8",
+    ".mjs": "application/javascript; charset=utf-8",
+    ".css": "text/css; charset=utf-8",
+    ".json": "application/json; charset=utf-8",
+    ".map": "application/json; charset=utf-8",
+    ".svg": "image/svg+xml",
+    ".png": "image/png",
+    ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg",
+    ".gif": "image/gif",
+    ".webp": "image/webp",
+    ".ico": "image/x-icon",
+    ".woff": "font/woff",
+    ".woff2": "font/woff2",
+    ".ttf": "font/ttf",
+    ".txt": "text/plain; charset=utf-8",
+}
+# Never served as static files / never fall back to index.html.
+_RESERVED_PREFIXES = ("api/", "webhook/")
+
+
 logger = logging.getLogger(__name__)
 
 BOT_TOKEN = _env("BOT_TOKEN")
@@ -74,7 +115,7 @@ WEBAPP_URL = _env("WEBAPP_URL", "https://simperclick.onrender.com/")
 CHANNEL_USERNAME = _env("CHANNEL_USERNAME", "@simperclick")
 # Канал проекта: явный URL из CHANNEL_URL или ссылка из CHANNEL_USERNAME
 CHANNEL_URL = _env("CHANNEL_URL") or f"https://t.me/{CHANNEL_USERNAME.strip().lstrip('@')}"
-SUPPORT_USERNAME = _env("SUPPORT_USERNAME", "untitledead").lstrip("@") or "untitledead"
+SUPPORT_USERNAME = _env("SUPPORT_USERNAME", "maniceveryday").lstrip("@") or "maniceveryday"
 SUPPORT_URL = f"https://t.me/{SUPPORT_USERNAME}"
 SUPPORT_HOURS = _env("SUPPORT_HOURS", "ежедневно с 09:00 до 23:00 (МСК)")
 WELCOME_PHOTO = Path(__file__).resolve().parent / "welcome.png"
@@ -1626,10 +1667,8 @@ def main_menu_keyboard() -> InlineKeyboardMarkup:
         icon_custom_emoji_id="5465213874045199656",
         style="primary",
     )
-    topup_button = InlineKeyboardButton(
-        text="💳 Пополнить баланс",
-        callback_data="menu:topup",
-    )
+    # Пополнение баланса живёт только в Mini App (кнопка в кабинете/профиле):
+    # отдельной кнопки/команды «Пополнить баланс» в меню бота намеренно нет.
     support_button = InlineKeyboardButton(
         text="Поддержка",
         callback_data="menu:support",
@@ -1645,7 +1684,6 @@ def main_menu_keyboard() -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(
         inline_keyboard=[
             [cabinet_button],
-            [topup_button],
             [support_button, channel_button],
             [documents_button],
         ]
@@ -1717,35 +1755,36 @@ def doc_text(doc: dict, page: int, pages: list[str] | int) -> str:
 
 
 TOPUP_PRESET_AMOUNTS = (100, 300, 500, 1000, 2500)
-# telegram_id -> order_id of the invoice the user is currently paying
-_ACTIVE_TOPUP_ORDER: dict[int, str] = {}
-# telegram_id -> chat_id/message_id of the top-up screen (for safe edits)
+# telegram_id -> chat_id/message_id of a refund/confirmation screen (safe edits)
 _TOPUP_MESSAGE: dict[int, tuple[int, int]] = {}
 
 
-def topup_keyboard() -> InlineKeyboardMarkup:
-    rows: list[list[InlineKeyboardButton]] = []
-    presets = [a for a in TOPUP_PRESET_AMOUNTS if MIN_TOPUP_RUB <= a <= MAX_TOPUP_RUB]
-    row: list[InlineKeyboardButton] = []
-    for amount in presets:
-        row.append(
-            InlineKeyboardButton(text=f"{amount:g} ₽", callback_data=f"topup:amt:{amount:g}")
-        )
-        if len(row) == 3:
-            rows.append(row)
-            row = []
-    if row:
-        rows.append(row)
-    rows.append(
-        [
-            InlineKeyboardButton(
-                text="Открыть кабинет и пополнить",
-                web_app=WebAppInfo(url=WEBAPP_URL),
-            )
+TOPUP_IN_CABINET_TEXT = (
+    "💳 Пополнение баланса происходит в личном кабинете (Mini App).\n\n"
+    "Откройте кабинет, нажмите «Пополнить» — выберите сумму, оплатите через Coinso, "
+    "баланс пополнится автоматически.\n\n"
+    f"Сумма пополнения от {MIN_TOPUP_RUB:g} до {MAX_TOPUP_RUB:g} ₽, "
+    f"курс зачисления: 1 USD = {RUB_PER_USD:g} ₽."
+)
+
+
+def cabinet_keyboard() -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(
+        inline_keyboard=[
+            [
+                InlineKeyboardButton(
+                    text="Открыть кабинет",
+                    web_app=WebAppInfo(url=WEBAPP_URL),
+                )
+            ],
+            [InlineKeyboardButton(text=BACK_TO_MENU_LABEL, callback_data="menu:main")],
         ]
     )
-    rows.append([InlineKeyboardButton(text=BACK_TO_MENU_LABEL, callback_data="menu:main")])
-    return InlineKeyboardMarkup(inline_keyboard=rows)
+
+
+def topup_keyboard() -> InlineKeyboardMarkup:
+    """Kept for backward compatibility; top-up is only available in the Mini App."""
+    return cabinet_keyboard()
 
 
 def topup_pay_keyboard(order_id: str, payment_url: str) -> InlineKeyboardMarkup:
@@ -1755,12 +1794,12 @@ def topup_pay_keyboard(order_id: str, payment_url: str) -> InlineKeyboardMarkup:
     rows.append(
         [InlineKeyboardButton(text="Проверить оплату", callback_data=f"topup:check:{order_id}")]
     )
-    rows.append([InlineKeyboardButton(text="← К выбору суммы", callback_data="menu:topup")])
+    rows.append([InlineKeyboardButton(text=BACK_TO_MENU_LABEL, callback_data="menu:main")])
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
 async def _show_topup_screen(bot_obj, user_id: int, text: str, markup: InlineKeyboardMarkup) -> None:
-    """Edit the top-up screen message in place, or send a new one."""
+    """Edit the confirmation screen message in place, or send a new one."""
     ref = _TOPUP_MESSAGE.get(user_id)
     if ref is not None:
         try:
@@ -1775,58 +1814,6 @@ async def _show_topup_screen(bot_obj, user_id: int, text: str, markup: InlineKey
         _TOPUP_MESSAGE[user_id] = (int(sent.chat.id), int(sent.message_id))
     except Exception:  # noqa: BLE001
         pass
-
-
-TOPUP_TEXT = (
-    "💳 Пополнение баланса\n\n"
-    "Оплата проходит через платёжный сервис Coinso (coinso.io): банковские карты, "
-    "СБП, криптовалюта. Средства зачисляются автоматически после подтверждения платежа.\n\n"
-    "Выберите сумму — бот создаст счёт и покажет кнопку «Оплатить». "
-    f"Сумма пополнения от {MIN_TOPUP_RUB:g} до {MAX_TOPUP_RUB:g} ₽. "
-    f"Курс зачисления: 1 USD = {RUB_PER_USD:g} ₽."
-)
-
-
-def topup_invoice_text(amount_rub: float, order_id: str, payment_url: str) -> str:
-    credit_usd = rub_to_usd(amount_rub)
-    text = (
-        "💳 Счёт на пополнение баланса\n\n"
-        f"Сумма: {amount_rub:g} ₽\n"
-        f"Будет зачислено: ${credit_usd:.4f}\n"
-        f"Заказ: {order_id}\n\n"
-    )
-    if payment_url:
-        text += (
-            "Нажмите «Оплатить» — откроется страница платёжного сервиса Coinso. "
-            "После оплаты баланс пополнится автоматически, бот пришлёт уведомление.\n\n"
-            "Если оплата уже прошла, а баланс не обновился, нажмите «Проверить оплату»."
-        )
-    else:
-        text += (
-            "Платёжный сервис не вернул ссылку на оплату. Нажмите «Проверить оплату» "
-            "или напишите в поддержку."
-        )
-    return text
-
-
-async def create_topup_invoice(telegram_id: int, amount_rub: float, username: str | None = None) -> tuple[str, str]:
-    """Create a real Coinso invoice; returns (order_id, payment_url)."""
-    desc = f"Пополнение баланса SPC | SimPerClick на {amount_rub:g} ₽"
-    data = await coinso_create_payment(telegram_id, amount_rub, username=username, description=desc)
-    order_id = str(data.get("_order_id") or "")
-    payment_url = str(data.get("payment_url") or data.get("nspk_link") or data.get("stars_link") or "")
-    if not order_id or not data.get("invoice_id"):
-        raise RuntimeError("Платёжный сервис вернул некорректный ответ")
-    is_test_invoice = data.get("test_mode") is True
-    await asyncio.to_thread(
-        record_payment_created, order_id, telegram_id, amount_rub, payment_url, desc, is_test_invoice
-    )
-    await asyncio.to_thread(update_payment_invoice, order_id, data.get("invoice_id"), is_test_invoice)
-    logger.info(
-        "Coinso payment created (bot): order=%s invoice=%s test_mode=%s",
-        order_id, data.get("invoice_id"), is_test_invoice,
-    )
-    return order_id, payment_url
 
 
 async def check_topup_order(order_id: str) -> str:
@@ -1878,7 +1865,6 @@ async def check_topup_order(order_id: str) -> str:
 BOT_COMMANDS = [
     ("start", "Главное меню"),
     ("webapp", "Открыть кабинет"),
-    ("topup", "Пополнить баланс"),
     ("documents", "Правовые документы"),
     ("support", "Поддержка"),
 ]
@@ -2054,11 +2040,9 @@ async def command_documents(message: Message) -> None:
 
 @dp.message(Command("topup", "pay"))
 async def command_topup(message: Message) -> None:
-    sent = await message.answer(TOPUP_TEXT, reply_markup=topup_keyboard())
-    try:
-        _TOPUP_MESSAGE[int(message.from_user.id)] = (int(sent.chat.id), int(sent.message_id))
-    except Exception:  # noqa: BLE001
-        pass
+    # Top-up lives in the Mini App only. Old links / command lists that still
+    # reference /topup get a clear pointer instead of a dead end.
+    await message.answer(TOPUP_IN_CABINET_TEXT, reply_markup=cabinet_keyboard())
 
 
 @dp.message(Command("support"))
@@ -2093,65 +2077,27 @@ async def menu_support(callback: CallbackQuery) -> None:
 
 @dp.callback_query(F.data == "menu:topup")
 async def menu_topup(callback: CallbackQuery) -> None:
-    await edit_or_send(callback, TOPUP_TEXT, topup_keyboard())
-    try:
-        if callback.message is not None:
-            _TOPUP_MESSAGE[int(callback.from_user.id)] = (
-                int(callback.message.chat.id), int(callback.message.message_id)
-            )
-    except Exception:  # noqa: BLE001
-        pass
+    # Kept for old inline keyboards still sitting in chat history: top-up moved
+    # to the Mini App, so the old button now opens the cabinet instead.
+    await edit_or_send(callback, TOPUP_IN_CABINET_TEXT, cabinet_keyboard())
 
 
 @dp.callback_query(F.data.startswith("topup:amt:"))
 async def topup_amount_chosen(callback: CallbackQuery) -> None:
-    raw = (callback.data or "").split(":")[-1]
+    # Old amount buttons from previously sent messages: redirect to the Mini App.
+    await callback.answer("Пополнение — в кабинете", show_alert=False)
     try:
-        amount_rub = float(raw)
-    except ValueError:
-        await callback.answer("Некорректная сумма", show_alert=True)
-        return
-    amount_error = _validate_topup_amount(amount_rub)
-    if amount_error:
-        await callback.answer(amount_error, show_alert=True)
-        return
-    missing = coinso_setup_missing()
-    if missing:
-        logger.error("Coinso top-up requested in bot but not configured: %s", ", ".join(missing))
-        await callback.answer("Онлайн-оплата временно недоступна. Напишите в поддержку.", show_alert=True)
-        return
-    user_id = callback.from_user.id
-    try:
-        await callback.answer("Создаю счёт…")
+        await callback.bot.send_message(
+            callback.from_user.id, TOPUP_IN_CABINET_TEXT, reply_markup=cabinet_keyboard()
+        )
     except Exception:  # noqa: BLE001
         pass
-    try:
-        order_id, payment_url = await create_topup_invoice(
-            user_id, amount_rub, getattr(callback.from_user, "username", None)
-        )
-    except Exception as exc:  # noqa: BLE001
-        logger.warning("bot topup create failed: %s", exc)
-        try:
-            await callback.bot.send_message(user_id, "Не удалось создать счёт на оплату. Попробуйте ещё раз.")
-        except Exception:  # noqa: BLE001
-            pass
-        return
-    _ACTIVE_TOPUP_ORDER[user_id] = order_id
-    text = topup_invoice_text(amount_rub, order_id, payment_url)
-    markup = topup_pay_keyboard(order_id, payment_url)
-    try:
-        if callback.message is not None:
-            try:
-                _TOPUP_MESSAGE[user_id] = (int(callback.message.chat.id), int(callback.message.message_id))
-            except Exception:  # noqa: BLE001
-                pass
-        await _show_topup_screen(callback.bot, user_id, text, markup)
-    except Exception as exc:  # noqa: BLE001
-        logger.warning("bot topup invoice send failed: %s", exc)
 
 
 @dp.callback_query(F.data.startswith("topup:check:"))
 async def topup_check(callback: CallbackQuery) -> None:
+    # An invoice created earlier from a chat button can still be reconciled:
+    # this only confirms payment and credits the balance, never creates one.
     order_id = (callback.data or "")[len("topup:check:"):].strip()
     if not order_id:
         await callback.answer("Некорректный заказ", show_alert=True)
@@ -2169,37 +2115,44 @@ async def topup_check(callback: CallbackQuery) -> None:
         pass
     state = await check_topup_order(order_id)
     if state == "paid":
-        _ACTIVE_TOPUP_ORDER.pop(int(callback.from_user.id), None)
         row = await asyncio.to_thread(get_payment_by_order, order_id) or row
         text = (
             "✅ Оплата получена, баланс пополнен.\n\n"
             f"Сумма: {float(row['amount_rub']):g} ₽\n"
-            f"Зачислено: ${float(row['credited_usd'] or 0):.4f}"
+            f"Зачислено: ${float(row['credited_usd'] or 0):.4f}\n\n"
+            "Новые заказы и дальнейшее пополнение — в личном кабинете."
+        )
+        markup = InlineKeyboardMarkup(
+            inline_keyboard=[
+                [InlineKeyboardButton(text="Открыть кабинет", web_app=WebAppInfo(url=WEBAPP_URL))],
+                [InlineKeyboardButton(text=BACK_TO_MENU_LABEL, callback_data="menu:main")],
+            ]
         )
         try:
             await _show_topup_screen(
                 callback.bot,
                 callback.from_user.id,
                 text,
-                InlineKeyboardMarkup(
-                    inline_keyboard=[[InlineKeyboardButton(text=BACK_TO_MENU_LABEL, callback_data="menu:main")]]
-                ),
+                markup,
             )
         except Exception:  # noqa: BLE001
             pass
         return
     if state == "failed":
-        alert = "Платёж отклонён или отменён. Создайте новый счёт."
+        alert = "Платёж отклонён или отменён. Создайте новый счёт в кабинете."
     elif state == "unavailable":
         alert = "Платёжный сервис не отвечает. Попробуйте через минуту."
     else:
         alert = "Оплата пока не подтверждена. Если вы только что оплатили — подождите минуту и нажмите ещё раз."
+    markup = topup_pay_keyboard(order_id, str(row.get("payment_url") or ""))
+    if state == "failed":
+        markup = cabinet_keyboard()
     try:
         await _show_topup_screen(
             callback.bot,
             callback.from_user.id,
             alert,
-            topup_pay_keyboard(order_id, str(row.get("payment_url") or "")),
+            markup,
         )
     except Exception:  # noqa: BLE001
         pass
@@ -2234,10 +2187,11 @@ async def doc_nav(callback: CallbackQuery) -> None:
 
 
 # ---------------------------------------------------------------------------
-# Keep-alive HTTP server + self-ping task
+# HTTP server + Mini App static hosting + self-ping task
 # ---------------------------------------------------------------------------
 async def _alive(_: web.Request) -> web.Response:
-    return web.Response(text="Alive", status=200)
+    """Liveness probe: strictly /health and /ping, never the Mini App routes."""
+    return web.Response(text="Alive", status=200, content_type="text/plain")
 
 
 async def _healthz(_: web.Request) -> web.Response:
@@ -2247,10 +2201,57 @@ async def _healthz(_: web.Request) -> web.Response:
     )
 
 
+def _frontend_available() -> bool:
+    return FRONTEND_INDEX.is_file()
+
+
+async def _serve_frontend(request: web.Request) -> web.Response:
+    """Serve the built Mini App: real files from frontend/dist, SPA fallback otherwise.
+
+    /api/..., /webhook/... and the health routes are never handled here, so the
+    Coinso webhook and the payment API cannot be shadowed by the SPA catch-all.
+    """
+    rel = (request.match_info.get("tail") or "").lstrip("/")
+    if any(rel.startswith(prefix) for prefix in _RESERVED_PREFIXES):
+        return web.json_response({"ok": False, "detail": "Not found"}, status=404)
+    # Hide dot-files / source maps from the catch-all: only real build output.
+    if any(part.startswith(".") for part in rel.split("/") if part):
+        return web.json_response({"ok": False, "detail": "Not found"}, status=404)
+    if not _frontend_available():
+        return web.Response(text="Frontend не собран", status=404, content_type="text/plain")
+
+    dist_root = FRONTEND_DIST.resolve()
+    if rel:
+        target = (dist_root / rel).resolve()
+        try:
+            target.relative_to(dist_root)
+        except ValueError:
+            target = None
+        if target is not None and target.is_file():
+            ctype = _MEDIA_TYPES.get(target.suffix.lower())
+            extra: dict[str, str] = {}
+            if ctype:
+                extra["Content-Type"] = ctype
+            if rel.startswith("assets/"):
+                extra["Cache-Control"] = "public, max-age=31536000, immutable"
+            # aiohttp's FileResponse has no content_type= kwarg: pass headers.
+            return web.FileResponse(target, headers=extra)
+    # SPA route (/, /orders, /profile, ...): index.html without long-term caching.
+    return web.FileResponse(
+        FRONTEND_INDEX,
+        headers={"Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-cache"},
+    )
+
+
+async def _api_not_found(_: web.Request) -> web.Response:
+    return web.json_response({"ok": False, "detail": "Not found"}, status=404)
+
+
 def create_keepalive_app() -> web.Application:
     app = web.Application(client_max_size=512 * 1024)
-    app.router.add_get("/", _alive)
+    # Health probes — the ONLY routes that answer "Alive".
     app.router.add_get("/health", _alive)
+    app.router.add_get("/ping", _alive)
     app.router.add_get("/healthz", _healthz)
     # Payment API + Coinso webhook live on the same lightweight aiohttp server
     # because the bot is deployed as a single service on hosting.
@@ -2259,6 +2260,12 @@ def create_keepalive_app() -> web.Application:
     app.router.add_post("/webhook/coinso", _handle_coinso_webhook)
     app.router.add_post("/api/webhook/coinso", _handle_coinso_webhook)
     app.router.add_post("/api/coinso/webhook", _handle_coinso_webhook)
+    # /api/... paths that no explicit route matched -> JSON 404, never the SPA.
+    app.router.add_route("*", "/api/{tail:.*}", _api_not_found)
+    # Mini App: root + every SPA route -> frontend/dist/index.html, assets -> real files.
+    # Registered last so explicit API/health routes always win.
+    app.router.add_get("/", _serve_frontend)
+    app.router.add_get("/{tail:.*}", _serve_frontend)
     return app
 
 
@@ -2268,23 +2275,25 @@ async def start_keepalive_server() -> web.AppRunner:
     await runner.setup()
     site = web.TCPSite(runner, "0.0.0.0", PORT)
     await site.start()
-    logger.info("Keep-alive server listening on 0.0.0.0:%s", PORT)
+    logger.info("HTTP server (Mini App + API + health) listening on 0.0.0.0:%s", PORT)
     return runner
 
 
 def _keep_alive_target() -> str:
+    """Public URL of the liveness probe: {APP_URL}/health (never the Mini App)."""
     url = APP_URL.strip()
     if not url:
         return ""
     if not url.lower().startswith(("http://", "https://")):
         url = "https://" + url
-    if url.rstrip("/").endswith("/health"):
-        return url
-    return f"{url.rstrip('/')}/health"
+    base = url.rstrip("/")
+    if base.endswith("/health"):
+        return base
+    return f"{base}/health"
 
 
 async def keep_alive() -> None:
-    """Ping the public URL every KEEP_ALIVE_INTERVAL seconds (240 s default)."""
+    """Ping {APP_URL}/health every KEEP_ALIVE_INTERVAL seconds (240 s default)."""
     target = _keep_alive_target()
     if not target:
         logger.info("Keep-alive self-ping disabled: APP_URL / RENDER_EXTERNAL_URL not set")
