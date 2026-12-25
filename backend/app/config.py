@@ -42,7 +42,7 @@ class Settings(BaseSettings):
     bot_token: str = ""
     channel_username: str = "@simperclick"
     admin_telegram_ids: str = "8283177982,6850811217"
-    support_username: str = "maniceveryday"
+    support_username: str = "maniaceveryday"
     support_hours: str = "ежедневно с 09:00 до 23:00 (МСК)"
     rub_per_usd: float = 83.46
 

@@ -115,7 +115,7 @@ WEBAPP_URL = _env("WEBAPP_URL", "https://simperclick.onrender.com/")
 CHANNEL_USERNAME = _env("CHANNEL_USERNAME", "@simperclick")
 # Канал проекта: явный URL из CHANNEL_URL или ссылка из CHANNEL_USERNAME
 CHANNEL_URL = _env("CHANNEL_URL") or f"https://t.me/{CHANNEL_USERNAME.strip().lstrip('@')}"
-SUPPORT_USERNAME = _env("SUPPORT_USERNAME", "maniceveryday").lstrip("@") or "maniceveryday"
+SUPPORT_USERNAME = _env("SUPPORT_USERNAME", "maniaceveryday").lstrip("@") or "maniaceveryday"
 SUPPORT_URL = f"https://t.me/{SUPPORT_USERNAME}"
 SUPPORT_HOURS = _env("SUPPORT_HOURS", "ежедневно с 09:00 до 23:00 (МСК)")
 WELCOME_PHOTO = Path(__file__).resolve().parent / "welcome.png"

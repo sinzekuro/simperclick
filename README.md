@@ -88,9 +88,9 @@ SMS_PROVIDER_BASE_URL=https://hero-sms.com/stubs/handler_api.php
 BOT_TOKEN=
 CHANNEL_USERNAME=@simperclick
 CHANNEL_URL=https://t.me/simperclick
-SUPPORT_USERNAME=maniceveryday
+SUPPORT_USERNAME=maniaceveryday
 SUPPORT_HOURS=ежедневно с 09:00 до 23:00 (МСК)
-SUPPORT_URL=https://t.me/maniceveryday
+SUPPORT_URL=https://t.me/maniaceveryday
 WEBAPP_URL=https://sms.example.com/
 APP_URL=https://sms.example.com
 PORT=8080
@@ -302,7 +302,7 @@ ngrok http 8000
 
 В Environment Variables Render задайте `SMS_API_KEY` (ключ HeroSMS, обязателен),
 `BOT_TOKEN`, `CHANNEL_USERNAME=@simperclick`, `CHANNEL_URL=https://t.me/simperclick`,
-`SUPPORT_USERNAME=maniceveryday`, `SUPPORT_HOURS=…`, `COINSO_PROJECT_ID`, `COINSO_SECRET_KEY`,
+`SUPPORT_USERNAME=maniaceveryday`, `SUPPORT_HOURS=…`, `COINSO_PROJECT_ID`, `COINSO_SECRET_KEY`,
 `COINSO_WEBHOOK_URL=https://ваш-домен.onrender.com/webhook/coinso`, `INITIAL_BALANCE=0.0`,
 `PRICE_MARKUP_PERCENT=300.0`, `ADMIN_TELEGRAM_IDS=8283177982,6850811217`,
 `CORS_ORIGINS=https://ваш-домен.onrender.com`, `WEBAPP_URL=https://ваш-домен.onrender.com/`,
