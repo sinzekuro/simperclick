@@ -18,8 +18,8 @@ export default function TelegramFloatButton({ raised }: { raised: boolean }) {
       type="button"
       onClick={handleClick}
       aria-label="Наш канал в Telegram"
-      className={`fixed right-4 z-40 flex h-12 w-12 items-center justify-center rounded-full bg-[#2AABEE] text-white shadow-[0_4px_20px_rgba(42,171,238,0.45)] transition hover:bg-[#229ED9] active:scale-95 ${
-        raised ? "bottom-24" : "bottom-5"
+      className={`fixed right-4 z-30 flex h-12 w-12 items-center justify-center rounded-full bg-[#2AABEE] text-white shadow-[0_4px_20px_rgba(42,171,238,0.45)] transition hover:bg-[#229ED9] active:scale-95 ${
+        raised ? "bottom-44" : "bottom-[104px]"
       }`}
     >
       <svg viewBox="0 0 24 24" className="-ml-0.5 h-6 w-6" aria-hidden="true">

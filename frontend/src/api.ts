@@ -60,25 +60,33 @@ function detailToText(detail: ApiErrorPayload["detail"]): string | null {
 async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   const { headers, ...rest } = options;
   const initData = getInitData();
+  const controller = new AbortController();
+  const timeout = window.setTimeout(() => controller.abort(), 45_000);
   let response: Response;
+  let data: ApiErrorPayload | null = null;
   try {
     response = await fetch(`${API_URL}${path}`, {
       ...rest,
+      signal: controller.signal,
       headers: {
         "Content-Type": "application/json",
         ...(initData ? { "X-Telegram-Init-Data": initData } : {}),
         ...headers,
       },
     });
+    try {
+      data = (await response.json()) as ApiErrorPayload;
+    } catch (error) {
+      if (controller.signal.aborted) throw error;
+      // An HTML response from a proxy can still carry a useful HTTP status.
+    }
   } catch {
+    if (controller.signal.aborted) {
+      throw new ApiError(0, "Сервер не ответил вовремя. Проверьте состояние операции.");
+    }
     throw new ApiError(0, "Нет связи с сервером. Проверьте интернет и попробуйте снова.");
-  }
-
-  let data: ApiErrorPayload | null = null;
-  try {
-    data = (await response.json()) as ApiErrorPayload;
-  } catch {
-    data = null;
+  } finally {
+    window.clearTimeout(timeout);
   }
 
   if (response.status === 401) {
@@ -90,6 +98,9 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
       detailToText(data?.detail) || `Ошибка сервера (${response.status})`,
       data ?? undefined
     );
+  }
+  if (!data || typeof data !== "object") {
+    throw new ApiError(response.status, "Сервер вернул некорректный ответ.");
   }
   return data as T;
 }

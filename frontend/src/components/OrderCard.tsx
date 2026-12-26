@@ -1,3 +1,4 @@
+import { memo } from "react";
 import { countryFlag, countryName, formatDate, formatTimer, parseDate, serviceName } from "../format";
 import {
   formatPrice,
@@ -21,7 +22,7 @@ interface OrderCardProps {
   onResend: (order: Order) => void;
 }
 
-export default function OrderCard({
+function OrderCard({
   order,
   countries,
   services,
@@ -34,8 +35,10 @@ export default function OrderCard({
   onResend,
 }: OrderCardProps) {
   const expires = parseDate(order.expires_at);
-  const remaining = expires ? Math.max(0, Math.floor((expires.getTime() - now) / 1000)) : 0;
-  const progress = Math.min(100, Math.max(0, (remaining / (20 * 60)) * 100));
+  const created = parseDate(order.created_at);
+  const duration = expires && created ? Math.max(0, Math.round((expires.getTime() - created.getTime()) / 1000)) : 0;
+  const remaining = expires ? Math.max(0, Math.ceil((expires.getTime() - now) / 1000)) : 0;
+  const progress = duration ? Math.min(100, (remaining / duration) * 100) : 0;
   const isActive = order.status === "active" && remaining > 0;
 
   let statusText = t(lang, "completed");
@@ -48,7 +51,7 @@ export default function OrderCard({
     statusTone = "text-tg-accent";
   } else if (order.status === "cancelled") {
     statusText = t(lang, "cancelled");
-  } else if (order.status === "expired") {
+  } else if (order.status === "expired" || order.status === "active") {
     statusText = t(lang, "expired");
     statusTone = "text-tg-danger";
   }
@@ -72,7 +75,7 @@ export default function OrderCard({
 
       <button
         type="button"
-        onClick={() => onCopy(order.phone, "Phone")}
+        onClick={() => onCopy(order.phone, t(lang, "phone"))}
         className="mt-4 w-full rounded-xl bg-tg-bg px-3 py-3 text-left active:scale-[0.99]"
       >
         <span className="block text-[11px] text-tg-hint">{t(lang, "phoneCopy")}</span>
@@ -84,7 +87,7 @@ export default function OrderCard({
       {isActive && !order.sms_code && (
         <div className="mt-4">
           <div className="flex items-center justify-between text-xs">
-            <span className="text-tg-hint">20:00</span>
+            <span className="text-tg-hint">{formatTimer(duration)}</span>
             <span className="font-bold tabular-nums text-tg-text">{formatTimer(remaining)}</span>
           </div>
           <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-tg-bg">
@@ -103,7 +106,7 @@ export default function OrderCard({
       {order.sms_code && (
         <button
           type="button"
-          onClick={() => onCopy(order.sms_code as string, "Code")}
+          onClick={() => onCopy(order.sms_code as string, t(lang, "code"))}
           className="code-box mt-4 w-full rounded-xl px-4 py-4 text-center active:scale-[0.99]"
         >
           <span className="block text-[11px] text-tg-hint">{t(lang, "codeCopy")}</span>
@@ -144,3 +147,5 @@ export default function OrderCard({
     </article>
   );
 }
+
+export default memo(OrderCard);

@@ -31,7 +31,7 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
 from .config import settings
-from .database import init_db
+from .database import engine, init_db
 from .routers.api import router as api_router
 
 logger = logging.getLogger(__name__)
@@ -173,6 +173,7 @@ async def lifespan(app: FastAPI):
                 pass
         if telegram_bot is not None:
             await telegram_bot.session.close()
+        await engine.dispose()
 
 
 app = FastAPI(title=settings.app_title, lifespan=lifespan)
@@ -263,10 +264,6 @@ async def serve_frontend(full_path: str, request: Request) -> FileResponse:
         raise HTTPException(status_code=404, detail="Not found")
     if not has_frontend:
         raise HTTPException(status_code=404, detail="Frontend не собран. Выполните npm run build")
-    # API/webhook paths must never fall through to index.html: they get a JSON 404.
-    if full_path == "api" or full_path.startswith("api/") or full_path == "webhook" or full_path.startswith("webhook/"):
-        raise HTTPException(status_code=404, detail="Not found")
-
     target = (static_dir / full_path).resolve()
     try:
         target.relative_to(static_dir)

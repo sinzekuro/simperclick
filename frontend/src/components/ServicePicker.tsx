@@ -8,6 +8,8 @@ interface ServicePickerProps {
   query: string;
   onQueryChange: (query: string) => void;
   loading: boolean;
+  error: boolean;
+  onRetry: () => void;
   lang: Lang;
   currency: Currency;
 }
@@ -215,12 +217,14 @@ export default function ServicePicker({
   query,
   onQueryChange,
   loading,
+  error,
+  onRetry,
   lang,
   currency,
 }: ServicePickerProps) {
   const normalized = query.trim().toLowerCase();
   const filtered = services.filter((service) =>
-    service.name.toLowerCase().includes(normalized)
+    service.name.toLowerCase().includes(normalized) || service.code.toLowerCase() === normalized
   );
 
   return (
@@ -304,7 +308,15 @@ export default function ServicePicker({
         {loading && (
           <p className="py-6 text-center text-sm text-white/35">{t(lang, "loading")}</p>
         )}
-        {!loading && filtered.length === 0 && (
+        {error && (
+          <p role="alert" className="py-6 text-center text-sm text-tg-hint">
+            {t(lang, "catalogError")}
+            <button type="button" onClick={onRetry} className="ml-2 font-semibold text-tg-accent">
+              {t(lang, "authErrorRetry")}
+            </button>
+          </p>
+        )}
+        {!loading && !error && filtered.length === 0 && (
           <p className="py-6 text-center text-sm text-white/35">
             {t(lang, "serviceNotFound")}
           </p>

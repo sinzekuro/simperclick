@@ -43,11 +43,16 @@ export default function Header({
               ←
             </button>
           )}
-          <img
-            src="/logo-text.png"
-            alt="SPC | SimPerClick"
-            className="h-11 w-auto origin-left scale-125 object-contain mix-blend-screen sm:h-12"
-          />
+          <picture>
+            <source type="image/webp" srcSet="/logo-text.webp" />
+            <img
+              src="/logo-text.png"
+              width={512}
+              height={256}
+              alt="SPC | SimPerClick"
+              className="h-11 w-auto origin-left scale-125 object-contain mix-blend-screen sm:h-12"
+            />
+          </picture>
         </div>
 
         <div className="flex shrink-0 items-center gap-2">

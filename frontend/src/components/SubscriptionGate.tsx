@@ -6,6 +6,7 @@ interface SubscriptionGateProps {
   onOpen: () => void;
   onCheck: () => void;
   busy: boolean;
+  error: boolean;
 }
 
 export default function SubscriptionGate({
@@ -14,16 +15,19 @@ export default function SubscriptionGate({
   onOpen,
   onCheck,
   busy,
+  error,
 }: SubscriptionGateProps) {
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-tg-bg px-6">
-      <div className="w-full max-w-sm rounded-3xl border border-tg-border bg-tg-secondary p-6 text-center">
+    <div className="fixed inset-0 z-50 flex overflow-y-auto bg-tg-bg px-6 py-4">
+      <div className="m-auto w-full max-w-sm rounded-3xl border border-tg-border bg-tg-secondary p-6 text-center">
         <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl border border-[#22D3EE]/25 bg-[#22D3EE]/12 text-3xl text-[#22D3EE] shadow-[0_0_30px_rgba(34,211,238,0.18)]">
           ✈
         </div>
         <h1 className="mt-5 text-xl font-extrabold text-tg-text">{t(lang, "appName")}</h1>
         <h2 className="mt-3 text-lg font-bold text-tg-text">{t(lang, "subscriptionTitle")}</h2>
-        <p className="mt-2 text-sm leading-relaxed text-tg-hint">{t(lang, "subscriptionText")}</p>
+        <p role="status" className="mt-2 text-sm leading-relaxed text-tg-hint">
+          {t(lang, error ? "subscriptionError" : "subscriptionText")}
+        </p>
 
         <button
           type="button"

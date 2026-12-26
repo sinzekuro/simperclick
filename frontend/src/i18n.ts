@@ -34,11 +34,12 @@ const ru = {
   topUpCreating: "Создаём платёж...",
   topUpCreated: "Платёж создан. Перейдите к оплате и нажмите «Проверить оплату».",
   topUpPending: "Платёж пока не поступил. Завершите оплату и проверьте ещё раз.",
+  topUpCheckError: "Не удалось проверить оплату. Повторите проверку позже.",
   topUpPaid: "Оплата получена, баланс пополнен.",
   topUpFailed: "Платёж не прошёл или отменён. Попробуйте создать новый.",
   topUpUnavailable: "Онлайн-оплата временно недоступна. Напишите в поддержку.",
   topUpError: "Не удалось создать платёж. Попробуйте ещё раз.",
-  topUpRateHint: "Сумма пополняется в рублях, на баланс зачисляется в долларах по курсу",
+  topUpRateHint: "Оплата в рублях, зачисление на баланс в долларах США.",
   topUpOrder: "Заказ",
   topUpNewAmount: "Изменить сумму",
   close: "Закрыть",
@@ -63,6 +64,8 @@ const ru = {
   expired: "Истёк",
   cancelled: "Отменён",
   loading: "Загрузка цен...",
+  catalogError: "Не удалось загрузить цены",
+  subscriptionError: "Не удалось проверить подписку. Попробуйте ещё раз.",
   serviceNotFound: "Сервис не найден",
   countryNotFound: "Страна не найдена",
   refresh: "Обновить",
@@ -73,6 +76,9 @@ const ru = {
   bought: "Номер куплен. Ожидайте SMS",
   codeArrived: "Код получен: {code}",
   copied: "{label} скопирован",
+  copyError: "Не удалось скопировать",
+  phone: "Номер",
+  code: "Код",
   support: "Поддержка",
   privacy: "Политика конфиденциальности",
   terms: "Пользовательское соглашение",
@@ -132,11 +138,12 @@ const en: Record<keyof typeof ru, string> = {
   topUpCreating: "Creating payment...",
   topUpCreated: "Payment created. Proceed to pay and tap \"Check payment\".",
   topUpPending: "Payment not received yet. Complete the payment and check again.",
+  topUpCheckError: "Could not check the payment. Please check again later.",
   topUpPaid: "Payment received, balance topped up.",
   topUpFailed: "Payment failed or was cancelled. Try creating a new one.",
   topUpUnavailable: "Online payment is temporarily unavailable. Contact support.",
   topUpError: "Failed to create payment. Please try again.",
-  topUpRateHint: "You pay in rubles; balance is credited in USD at the rate",
+  topUpRateHint: "You pay in rubles. Your balance is credited in USD.",
   topUpOrder: "Order",
   topUpNewAmount: "Change amount",
   close: "Close",
@@ -161,6 +168,8 @@ const en: Record<keyof typeof ru, string> = {
   expired: "Expired",
   cancelled: "Cancelled",
   loading: "Loading prices...",
+  catalogError: "Could not load prices",
+  subscriptionError: "Could not check your subscription. Please try again.",
   serviceNotFound: "Service not found",
   countryNotFound: "Country not found",
   refresh: "Refresh",
@@ -171,6 +180,9 @@ const en: Record<keyof typeof ru, string> = {
   bought: "Number purchased. Waiting for SMS",
   codeArrived: "Code received: {code}",
   copied: "{label} copied",
+  copyError: "Could not copy to the clipboard",
+  phone: "Phone number",
+  code: "Code",
   support: "Support",
   privacy: "Privacy policy",
   terms: "Terms of use",
@@ -204,21 +216,15 @@ export function t(lang: Lang, key: StringKey): string {
   return lang === "RU" ? ru[key] : en[key];
 }
 
+const dollars = new Intl.NumberFormat("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 4 });
+const rubles = new Intl.NumberFormat("ru-RU", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
 export function formatPrice(usd: number, currency: Currency): string {
   const value = Number(usd || 0);
   // Retail prices are rounded to 4 decimals by the backend (e.g. $0.0392 after
   // the 300% markup), so keep up to 4 digits instead of silently showing $0.04
   // while charging $0.0392. RUB conversion uses the same exact USD amount.
-  if (currency === "USD") {
-    return `$${value.toLocaleString("en-US", {
-      minimumFractionDigits: 2,
-      maximumFractionDigits: 4,
-    })}`;
-  }
-  return `${(value * RUB_RATE).toLocaleString("ru-RU", {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  })} ₽`;
+  return currency === "USD" ? `$${dollars.format(value)}` : `${rubles.format(value * RUB_RATE)} ₽`;
 }
 
 export function interpolate(template: string, values: Record<string, string>): string {

@@ -2,10 +2,8 @@ import type { Country, Service } from "./types";
 
 export function parseDate(value: string | null): Date | null {
   if (!value) return null;
-  if (value.endsWith("Z") || /[+-]\d{2}:\d{2}$/.test(value)) {
-    return new Date(value);
-  }
-  return new Date(`${value}Z`);
+  const date = new Date(/(Z|[+-]\d{2}:\d{2})$/.test(value) ? value : `${value}Z`);
+  return Number.isNaN(date.getTime()) ? null : date;
 }
 
 export function formatMoney(value: number | null | undefined): string {

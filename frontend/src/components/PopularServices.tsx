@@ -70,6 +70,7 @@ export default function PopularServices({
             <button
               key={item.code}
               type="button"
+              disabled={!service}
               onClick={() => onSelect(item.code)}
               aria-pressed={selected}
               className={`relative flex flex-col items-center justify-center rounded-2xl border p-3 transition-colors duration-200 active:scale-[0.98] ${
@@ -86,7 +87,7 @@ export default function PopularServices({
                 {item.label}
               </span>
               <span className="mt-0.5 text-[11px] font-medium text-cyan-400">
-                {t(lang, "from")} {formatPrice(service?.price ?? 0, currency)}
+                {service ? `${t(lang, "from")} ${formatPrice(service.price, currency)}` : "—"}
               </span>
             </button>
           );

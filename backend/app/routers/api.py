@@ -1,9 +1,11 @@
 from datetime import timedelta
 import html
+import logging
 
 import httpx
-from fastapi import APIRouter, Depends, Header, HTTPException, Request
-from sqlalchemy import select
+from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy import Integer, cast, func, select, update
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..auth import current_user
@@ -28,6 +30,8 @@ from ..services.sms_provider import (
 )
 
 router = APIRouter()
+logger = logging.getLogger(__name__)
+BALANCE_SCALE = 10_000
 
 
 def serialize_order(order: Order) -> OrderOut:
@@ -49,20 +53,54 @@ async def _ensure_user(
 ) -> User:
     user = await session.get(User, telegram_id)
     if user is None:
+        initial_units = round(settings.initial_balance * BALANCE_SCALE)
         user = User(
             telegram_id=telegram_id,
             first_name=(first_name or "User")[:255],
             username=username,
-            balance=settings.initial_balance,
+            balance=initial_units / BALANCE_SCALE,
+            balance_micro=initial_units,
             created_at=utcnow(),
         )
         session.add(user)
-    else:
-        user.first_name = (first_name or "").strip()[:255] or user.first_name
-        user.username = username
+        try:
+            await session.commit()
+            return user
+        except IntegrityError:
+            # The bot or a concurrent first launch may have inserted this user.
+            await session.rollback()
+            user = await session.get(User, telegram_id)
+            if user is None:
+                raise
+    user.first_name = (first_name or "").strip()[:255] or user.first_name
+    user.username = username
     await session.commit()
     await session.refresh(user)
     return user
+
+
+async def _change_balance(session: AsyncSession, telegram_id: int, delta: float) -> bool:
+    """Apply a delta to the current database balance in the order transaction."""
+    units = cast(func.round(User.balance * BALANCE_SCALE), Integer)
+    new_units = units + round(delta * BALANCE_SCALE)
+    result = await session.execute(
+        update(User)
+        .where(User.telegram_id == telegram_id, new_units >= 0)
+        .values(balance_micro=new_units, balance=new_units / float(BALANCE_SCALE))
+        .execution_options(synchronize_session=False)
+    )
+    return result.rowcount == 1
+
+
+async def _finish_order(session: AsyncSession, order_id: int, status: str, **fields) -> bool:
+    """Only the first transition out of active may settle an order."""
+    result = await session.execute(
+        update(Order)
+        .where(Order.id == order_id, Order.status == "active")
+        .values(status=status, **fields)
+        .execution_options(synchronize_session=False)
+    )
+    return result.rowcount == 1
 
 
 @router.get("/health")
@@ -133,8 +171,8 @@ async def buy(
     if is_excluded_country(payload.country_code):
         raise HTTPException(status_code=400, detail=EXCLUDED_COUNTRY_MESSAGE)
 
-    db_user = await session.get(User, payload.telegram_id)
-    if db_user is None:
+    balance = await session.scalar(select(User.balance).where(User.telegram_id == payload.telegram_id))
+    if balance is None:
         raise HTTPException(status_code=404, detail="Профиль не найден. Сначала авторизуйтесь заново")
 
     # get_price returns the retail price (base * country factor * markup),
@@ -143,7 +181,7 @@ async def buy(
     if price is None:
         raise HTTPException(status_code=400, detail="Неизвестная страна или сервис")
 
-    if db_user.balance < price:
+    if balance < price:
         raise HTTPException(status_code=400, detail="Недостаточно средств на балансе")
 
     # The provider is called BEFORE any debit: on NO_NUMBERS / NO_BALANCE / network
@@ -153,24 +191,32 @@ async def buy(
     except ProviderError as exc:
         raise HTTPException(status_code=502, detail=str(exc)) from exc
 
+    # A top-up or a second purchase may have completed during the provider call.
+    if not await _change_balance(session, payload.telegram_id, -price):
+        await session.rollback()
+        try:
+            await sms_provider.cancel(number.provider_order_id)
+        except ProviderError:
+            logger.error("Could not release unpaid provider order %s", number.provider_order_id)
+        raise HTTPException(status_code=400, detail="Недостаточно средств на балансе")
+
+    created_at = utcnow()
     order = Order(
-        telegram_id=db_user.telegram_id,
+        telegram_id=payload.telegram_id,
         country_code=payload.country_code.lower(),
         service_code=payload.service_code.lower(),
         phone=number.phone,
         price=price,
         provider_order_id=number.provider_order_id,
         status="active",
-        created_at=utcnow(),
-        expires_at=utcnow() + timedelta(seconds=settings.activation_ttl_seconds),
+        created_at=created_at,
+        expires_at=created_at + timedelta(seconds=settings.activation_ttl_seconds),
         sms_code=None,
         sms_received_at=None,
     )
-    db_user.balance = round(db_user.balance - price, 2)
     session.add(order)
     await session.commit()
     await session.refresh(order)
-    await session.refresh(db_user)
     return serialize_order(order)
 
 
@@ -206,7 +252,7 @@ async def check_sms(
         return serialize_order(order)
 
     if (order.expires_at - utcnow()).total_seconds() <= 0:
-        order.status = "expired"
+        await _finish_order(session, order.id, "expired")
         await session.commit()
         await session.refresh(order)
         return serialize_order(order)
@@ -217,11 +263,9 @@ async def check_sms(
         raise HTTPException(status_code=502, detail=f"Провайдер SMS недоступен: {exc}") from exc
 
     if sms.status == "received" and sms.code:
-        order.sms_code = sms.code
-        order.sms_received_at = utcnow()
-        order.status = "completed"
+        await _finish_order(session, order.id, "completed", sms_code=sms.code, sms_received_at=utcnow())
     elif sms.status == "expired":
-        order.status = "expired"
+        await _finish_order(session, order.id, "expired")
 
     await session.commit()
     await session.refresh(order)
@@ -247,14 +291,11 @@ async def cancel(
     except ProviderError as exc:
         raise HTTPException(status_code=502, detail=f"Не удалось отменить у провайдера: {exc}") from exc
 
-    refunded = 0.0
-    if not order.sms_code:
-        refunded = order.price
-        db_user = await session.get(User, order.telegram_id)
-        if db_user is not None:
-            db_user.balance = round(db_user.balance + refunded, 2)
-
-    order.status = "cancelled"
+    if not await _finish_order(session, order.id, "cancelled"):
+        raise HTTPException(status_code=400, detail="Активация уже завершена")
+    refunded = 0.0 if order.sms_code else order.price
+    if refunded and not await _change_balance(session, order.telegram_id, refunded):
+        raise HTTPException(status_code=409, detail="Не удалось зачислить возврат. Обратитесь в поддержку")
     await session.commit()
     await session.refresh(order)
     result = serialize_order(order)

@@ -81,7 +81,10 @@ export default function PromoBanner({ onOpenProfile }: { onOpenProfile: () => vo
               aria-label={item.alt}
               className="h-full w-full shrink-0 cursor-pointer transition active:scale-[0.99]"
             >
-              <img src={item.src} alt={item.alt} className="h-full w-full object-cover" />
+              <picture>
+                <source type="image/webp" srcSet={item.src.replace(/\.png$/, ".webp")} />
+                <img src={item.src} alt={item.alt} className="h-full w-full object-cover" />
+              </picture>
             </button>
           ))}
         </div>

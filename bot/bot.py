@@ -804,9 +804,9 @@ def get_user_balance(telegram_id: int) -> float:
     try:
         _init_sync(conn)
         row = conn.execute(
-            "SELECT balance_micro FROM users WHERE telegram_id = ?", (int(telegram_id),)
+            "SELECT balance FROM users WHERE telegram_id = ?", (int(telegram_id),)
         ).fetchone()
-        return _from_micro(row["balance_micro"]) if row else 0.0
+        return _from_micro(_to_micro(row["balance"])) if row else 0.0
     finally:
         conn.close()
 
@@ -817,7 +817,7 @@ def _credit_balance(conn: sqlite3.Connection, telegram_id: int, usd: float) -> f
     if delta < 0:
         raise ValueError("negative credit")
     row = conn.execute(
-        "SELECT balance_micro FROM users WHERE telegram_id = ?", (int(telegram_id),)
+        "SELECT balance FROM users WHERE telegram_id = ?", (int(telegram_id),)
     ).fetchone()
     if row is None:
         new_micro = delta
@@ -827,7 +827,9 @@ def _credit_balance(conn: sqlite3.Connection, telegram_id: int, usd: float) -> f
             (int(telegram_id), _from_micro(new_micro), new_micro, _utc_now_naive()),
         )
     else:
-        new_micro = int(row["balance_micro"] or 0) + delta
+        # Older API releases only updated balance on purchases and refunds.
+        # Start from the amount visible to the user and repair its integer mirror.
+        new_micro = _to_micro(row["balance"]) + delta
         conn.execute(
             "UPDATE users SET balance_micro = ?, balance = ? WHERE telegram_id = ?",
             (new_micro, _from_micro(new_micro), int(telegram_id)),

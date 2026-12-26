@@ -47,7 +47,8 @@ export default function CountryPicker({
   const filtered = allowed.filter(
     (country) =>
       country.name.toLowerCase().includes(normalized) ||
-      country.code.includes(normalized)
+      country.code.toLowerCase().includes(normalized) ||
+      country.prefix.includes(normalized)
   );
 
   return (
@@ -61,6 +62,7 @@ export default function CountryPicker({
         </span>
       </div>
       <input
+        aria-label={t(lang, "country")}
         value={query}
         onChange={(event) => onQueryChange(event.target.value)}
         placeholder={t(lang, "country")}
@@ -74,6 +76,7 @@ export default function CountryPicker({
             <button
               key={country.code}
               type="button"
+              aria-pressed={selected}
               onClick={() => onChange(country.code)}
               className={`flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-2 text-sm ${
                 selected

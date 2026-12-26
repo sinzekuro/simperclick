@@ -6,6 +6,7 @@ COPY backend/requirements.txt ./backend/requirements.txt
 RUN pip install --no-cache-dir -r backend/requirements.txt
 
 COPY backend/app ./backend/app
+COPY bot/bot.py bot/welcome.png ./bot/
 COPY frontend/dist ./frontend/dist
 
 WORKDIR /app/backend

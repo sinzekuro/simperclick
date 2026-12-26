@@ -28,8 +28,8 @@ export default function AuthErrorScreen({ lang, detail, onRetry }: AuthErrorScre
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-tg-bg px-6">
-      <div className="w-full max-w-sm rounded-3xl border border-tg-border bg-tg-secondary p-6 text-center">
+    <div className="fixed inset-0 z-50 flex overflow-y-auto bg-tg-bg px-6 py-4">
+      <div className="m-auto w-full max-w-sm rounded-3xl border border-tg-border bg-tg-secondary p-6 text-center">
         <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl border border-rose-400/25 bg-rose-500/10 text-3xl text-rose-400">
           ⚠
         </div>

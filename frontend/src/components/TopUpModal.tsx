@@ -3,6 +3,7 @@ import { ApiError, api } from "../api";
 import { formatPrice, RUB_RATE, t, type Lang } from "../i18n";
 import { hapticImpact, hapticNotification, openLink } from "../telegram";
 import type { TopupCreateResponse, TopupStatusResponse } from "../types";
+import ModalSheet from "./ModalSheet";
 
 interface TopUpModalProps {
   open: boolean;
@@ -52,17 +53,12 @@ export default function TopUpModal({ open, onClose, lang, userId, username, onPa
   const [checkState, setCheckState] = useState<"idle" | "checking" | "paid" | "pending" | "failed" | "unavailable">("idle");
   const [error, setError] = useState("");
   const [supportUrl, setSupportUrl] = useState("");
-  const paidRef = useRef(false);
+  const visible = useRef(false);
   const webApp = window.Telegram?.WebApp ?? null;
 
   useEffect(() => {
-    if (!open) return;
-    // Reset the sheet every time it is opened.
-    setPhase(invoice ? "invoice" : "form");
-    setCheckState("idle");
-    setError("");
-    paidRef.current = false;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    visible.current = open;
+    return () => { visible.current = false; };
   }, [open]);
 
   if (!open) return null;
@@ -71,6 +67,7 @@ export default function TopUpModal({ open, onClose, lang, userId, username, onPa
   const valid = Number.isFinite(value) && value >= MIN_AMOUNT && value <= MAX_AMOUNT;
   const usd = valid ? value / RUB_RATE : 0;
   const creating = phase === "creating";
+  const settled = checkState === "paid" || checkState === "failed";
 
   const handleCreate = async () => {
     if (!valid || creating) return;
@@ -83,8 +80,10 @@ export default function TopUpModal({ open, onClose, lang, userId, username, onPa
       const created = await api.createTopup(value, username);
       setInvoice(created);
       setPhase("invoice");
-      hapticNotification(webApp, "success");
-      if (created.payment_url) openLink(webApp, created.payment_url);
+      if (visible.current) {
+        hapticNotification(webApp, "success");
+        if (created.payment_url) openLink(webApp, created.payment_url);
+      }
     } catch (err) {
       setPhase("form");
       hapticNotification(webApp, "error");
@@ -108,7 +107,7 @@ export default function TopUpModal({ open, onClose, lang, userId, username, onPa
   };
 
   const handleCheck = async () => {
-    if (!invoice || checkState === "checking" || checkState === "paid") return;
+    if (!invoice || checkState === "checking" || settled) return;
     hapticImpact(webApp, "light");
     setCheckState("checking");
     try {
@@ -116,10 +115,7 @@ export default function TopUpModal({ open, onClose, lang, userId, username, onPa
       if (result.status === "paid") {
         setCheckState("paid");
         hapticNotification(webApp, "success");
-        if (!paidRef.current) {
-          paidRef.current = true;
-          onPaid?.();
-        }
+        onPaid?.();
         return;
       }
       if (result.status === "failed") {
@@ -144,35 +140,25 @@ export default function TopUpModal({ open, onClose, lang, userId, username, onPa
     setPhase("form");
     setCheckState("idle");
     setError("");
-    paidRef.current = false;
+    setSupportUrl("");
   };
 
   const statusText = (() => {
     if (checkState === "paid") return { text: t(lang, "topUpPaid"), tone: "text-emerald-400" };
     if (checkState === "failed") return { text: t(lang, "topUpFailed"), tone: "text-rose-400" };
     if (checkState === "pending") return { text: t(lang, "topUpPending"), tone: "text-amber-400" };
-    if (checkState === "unavailable") return { text: t(lang, "topUpPending"), tone: "text-amber-400" };
+    if (checkState === "unavailable") return { text: t(lang, "topUpCheckError"), tone: "text-amber-400" };
     if (checkState === "checking") return { text: t(lang, "topUpChecking"), tone: "text-tg-hint" };
     return null;
   })();
 
   return (
-    <div
-      className="fade-in fixed inset-0 z-40 flex items-end justify-center bg-black/60"
-      onClick={onClose}
-    >
-      <div
-        className="w-full max-w-md rounded-t-3xl border-t border-cyan-500/20 bg-tg-bg p-5"
-        style={{ paddingBottom: "calc(env(safe-area-inset-bottom, 0px) + 24px)" }}
-        onClick={(event) => event.stopPropagation()}
-      >
-        <div className="mx-auto mb-4 h-1 w-10 rounded-full bg-tg-hint opacity-40" />
-        <h2 className="text-lg font-extrabold text-tg-text">{t(lang, "topUpTitle")}</h2>
+    <ModalSheet title={t(lang, "topUpTitle")} onClose={onClose} className="border-t border-cyan-500/20">
         <p className="mt-1 text-sm text-tg-hint">{t(lang, "topUpSubtitle")}</p>
 
         {phase !== "invoice" && (
           <>
-            <label className="mt-5 block text-xs font-semibold uppercase tracking-wider text-tg-hint">
+            <label htmlFor="topup-amount" className="mt-5 block text-xs font-semibold uppercase tracking-wider text-tg-hint">
               {t(lang, "topUpAmount")}
             </label>
             <div
@@ -181,6 +167,7 @@ export default function TopUpModal({ open, onClose, lang, userId, username, onPa
               }`}
             >
               <input
+                id="topup-amount"
                 type="text"
                 inputMode="numeric"
                 value={amount}
@@ -282,13 +269,13 @@ export default function TopUpModal({ open, onClose, lang, userId, username, onPa
               </p>
             </div>
 
-            {!invoice.payment_url && (
+            {!invoice.payment_url && !statusText && (
               <p className="mt-3 text-xs leading-relaxed text-amber-400">{t(lang, "topUpPending")}</p>
             )}
 
             <button
               type="button"
-              disabled={!invoice.payment_url}
+              disabled={!invoice.payment_url || settled || checkState === "checking"}
               onClick={handleOpenPay}
               className="mt-4 w-full rounded-xl bg-gradient-to-r from-[#22D3EE] to-[#14B8A6] px-4 py-4 text-base font-bold text-[#03211d] shadow-[0_10px_30px_rgba(34,211,238,0.16)] transition active:scale-[0.99] disabled:opacity-50"
             >
@@ -296,7 +283,7 @@ export default function TopUpModal({ open, onClose, lang, userId, username, onPa
             </button>
             <button
               type="button"
-              disabled={checkState === "checking" || checkState === "paid"}
+              disabled={checkState === "checking" || settled}
               onClick={() => void handleCheck()}
               className="mt-3 w-full rounded-xl border border-cyan-500/40 px-4 py-3.5 text-sm font-bold text-cyan-400 transition active:scale-[0.99] disabled:opacity-50"
             >
@@ -304,13 +291,14 @@ export default function TopUpModal({ open, onClose, lang, userId, username, onPa
             </button>
 
             {statusText && (
-              <p className={`mt-3 text-center text-xs leading-relaxed ${statusText.tone}`}>
+              <p role="status" className={`mt-3 text-center text-xs leading-relaxed ${statusText.tone}`}>
                 {statusText.text}
               </p>
             )}
 
             <button
               type="button"
+              disabled={checkState === "checking"}
               onClick={handleNewAmount}
               className="mt-3 w-full rounded-xl bg-tg-secondary px-4 py-3 text-sm font-semibold text-tg-text"
             >
@@ -326,7 +314,6 @@ export default function TopUpModal({ open, onClose, lang, userId, username, onPa
         >
           {t(lang, "close")}
         </button>
-      </div>
-    </div>
+    </ModalSheet>
   );
 }

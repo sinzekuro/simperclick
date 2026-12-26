@@ -18,6 +18,8 @@ class User(Base):
     first_name: Mapped[str] = mapped_column(String(255), default="User")
     username: Mapped[str | None] = mapped_column(String(255), nullable=True)
     balance: Mapped[float] = mapped_column(Float, default=settings.initial_balance)
+    # Same 1/10000 USD units as the bot. Older databases can contain NULL here.
+    balance_micro: Mapped[int | None] = mapped_column(Integer, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
     orders: Mapped[list["Order"]] = relationship(back_populates="user")

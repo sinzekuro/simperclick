@@ -29,7 +29,8 @@ function Segmented<T extends string>({
       {options.map((option) => (
         <button
           key={option.value}
-          type="button"
+              type="button"
+              aria-pressed={option.value === value}
           onClick={() => onChange(option.value)}
           className={`rounded-lg px-3 py-1.5 text-xs font-bold transition ${
             option.value === value
