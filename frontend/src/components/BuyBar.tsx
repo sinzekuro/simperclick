@@ -22,8 +22,8 @@ export default function BuyBar({
   return (
     <div
       aria-hidden={!visible}
-      className={`pointer-events-none fixed inset-x-0 bottom-[88px] z-30 transition-all duration-300 ease-out ${
-        visible ? "translate-y-0 opacity-100" : "translate-y-full opacity-0"
+      className={`transition-opacity duration-300 ease-out motion-reduce:transition-none ${
+        visible ? "opacity-100" : "opacity-0"
       }`}
     >
       <div className={`mx-auto max-w-md px-4 ${visible ? "pointer-events-auto" : "pointer-events-none"}`}>

@@ -270,10 +270,13 @@ async def serve_frontend(full_path: str, request: Request) -> FileResponse:
     except ValueError as exc:
         raise HTTPException(status_code=404, detail="Not found") from exc
 
-    if target.is_file():
-        return FileResponse(target)
-    # Unknown asset-like path (has a file extension) -> real 404, not index.html.
-    last_segment = full_path.rsplit("/", 1)[-1]
-    if "." in last_segment and not last_segment.endswith(".html"):
-        raise HTTPException(status_code=404, detail="Not found")
-    return FileResponse(static_dir / "index.html")
+    if not target.is_file():
+        # Unknown assets must return a real 404.
+        last_segment = full_path.rsplit("/", 1)[-1]
+        if "." in last_segment and not last_segment.endswith(".html"):
+            raise HTTPException(status_code=404, detail="Not found")
+        target = static_dir / "index.html"
+    # Telegram Desktop can reuse the HTML pointing to a previous Vite bundle.
+    # Always fetch the entry point; hashed JS and CSS keep their own cache policy.
+    headers = {"Cache-Control": "no-store"} if target.suffix.lower() == ".html" else None
+    return FileResponse(target, headers=headers)

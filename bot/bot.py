@@ -2236,12 +2236,14 @@ async def _serve_frontend(request: web.Request) -> web.Response:
                 extra["Content-Type"] = ctype
             if rel.startswith("assets/"):
                 extra["Cache-Control"] = "public, max-age=31536000, immutable"
+            elif target.suffix.lower() == ".html":
+                extra["Cache-Control"] = "no-store"
             # aiohttp's FileResponse has no content_type= kwarg: pass headers.
             return web.FileResponse(target, headers=extra)
     # SPA route (/, /orders, /profile, ...): index.html without long-term caching.
     return web.FileResponse(
         FRONTEND_INDEX,
-        headers={"Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-cache"},
+        headers={"Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store"},
     )
 
 

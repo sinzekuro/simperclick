@@ -626,16 +626,23 @@ export default function App() {
       </main>
 
       <BottomNav value={tab} onChange={switchTab} activeCount={activeCount} lang={lang} />
-      <TelegramFloatButton raised={buyBarVisible} />
-      <BuyBar
-        visible={buyBarVisible}
-        label={`${selectedService?.name ?? ""} · ${countryName}`}
-        buyLabel={`${t(lang, "buyFor")} ${formatPrice(selectedService?.price ?? 0, currency)}`}
-        lang={lang}
-        busy={busy}
-        onBuy={handleBuy}
-        onReset={handleResetSelection}
-      />
+      {/* Move both controls together, even while the purchase panel is animating. */}
+      <div
+        className={`pointer-events-none fixed inset-x-0 bottom-[88px] z-30 transition-transform duration-300 ease-out motion-reduce:transition-none ${
+          buyBarVisible ? "translate-y-0" : "translate-y-full"
+        }`}
+      >
+        <TelegramFloatButton raised={buyBarVisible} />
+        <BuyBar
+          visible={buyBarVisible}
+          label={`${selectedService?.name ?? ""} · ${countryName}`}
+          buyLabel={`${t(lang, "buyFor")} ${formatPrice(selectedService?.price ?? 0, currency)}`}
+          lang={lang}
+          busy={busy}
+          onBuy={handleBuy}
+          onReset={handleResetSelection}
+        />
+      </div>
       <TopUpModal
         open={topUpOpen}
         onClose={() => setTopUpOpen(false)}
